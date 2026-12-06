@@ -8,7 +8,77 @@
   'use strict';
 
   var HANDLER = 'phoneboxProxy';
+  var NATIVE_HANDLER = 'phoneboxNative';
   var originalFetch = window.fetch ? window.fetch.bind(window) : null;
+  var bridgeState = window.__phoneboxBridgeState || {};
+
+  function bridgeAllowed(key) {
+    return window.__phoneboxIOS === true && key === window.__phoneboxBridgeKey;
+  }
+
+  function nativeMessage(method, values) {
+    try {
+      var handlers = window.webkit && window.webkit.messageHandlers;
+      var handler = handlers && handlers[NATIVE_HANDLER];
+      if (handler) {
+        Promise.resolve(handler.postMessage(Object.assign({
+          key: window.__phoneboxBridgeKey || '',
+          method: method
+        }, values || {}))).catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function trackpad(key, type, dx, dy, delta) {
+    var allowed = ['move', 'click', 'rightClick', 'mousedown', 'mouseup', 'scroll', 'hscroll',
+      'swipe3up', 'swipe3down', 'swipe3left', 'swipe3right', 'swipe4up', 'swipe4down',
+      'swipe4left', 'swipe4right', 'spread', 'pinch'];
+    if (!bridgeAllowed(key) || allowed.indexOf(type) < 0) return;
+    var message = {
+      type: type,
+      dx: Number.isFinite(Number(dx)) ? Number(dx) : 0,
+      dy: Number.isFinite(Number(dy)) ? Number(dy) : 0,
+      delta: Number.isFinite(Number(delta)) ? Number(delta) : 0
+    };
+    var last = trackpadQueue.length ? trackpadQueue[trackpadQueue.length - 1] : null;
+    if (trackpadBusy && last && last.type === type && (type === 'move' || type === 'scroll')) {
+      last.dx += message.dx;
+      last.dy += message.dy;
+      last.delta += message.delta;
+    } else {
+      trackpadQueue.push(message);
+    }
+    drainTrackpad();
+  }
+
+  var trackpadQueue = [];
+  var trackpadBusy = false;
+  function drainTrackpad() {
+    if (trackpadBusy || !trackpadQueue.length) return;
+    trackpadBusy = true;
+    var message = trackpadQueue.shift();
+    window.fetch('/agent/api/trackpad', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-PhoneBox-Panel': '1' },
+      body: JSON.stringify(message),
+      cache: 'no-store'
+    }).catch(function () {}).finally(function () {
+      trackpadBusy = false;
+      drainTrackpad();
+    });
+  }
+
+  if (window.__phoneboxIOS === true && typeof window.Android === 'undefined') {
+    window.Android = {
+      pcs: function (key) { return bridgeAllowed(key) ? JSON.stringify(bridgeState.pcs || []) : '[]'; },
+      selectPc: function (key, id) {
+        if (bridgeAllowed(key) && typeof id === 'string') nativeMessage('selectPc', { id: id });
+      },
+      trackpad: trackpad,
+      version: function (key) { return bridgeAllowed(key) ? String(bridgeState.version || '') : ''; },
+      is24Hour: function (key) { return bridgeAllowed(key) ? bridgeState.is24Hour === true : true; }
+    };
+  }
 
   function bridge() {
     try {

@@ -101,9 +101,14 @@ private struct PanelBody: View {
     }
 
     var body: some View {
-        PanelView(computer: computer, others: others, preferred: preferred, usb: usb) { from, found in
-            pairing.follow(from: from, to: found.id)
-        }
+        PanelView(
+            computer: computer,
+            others: others,
+            preferred: preferred,
+            usb: usb,
+            onSwitch: { from, found in pairing.follow(from: from, to: found.id) },
+            onSelect: { id in pairing.choose(id) }
+        )
         .onReceive(usb.$isConnected) { status.isConnected = $0 }
     }
 }
