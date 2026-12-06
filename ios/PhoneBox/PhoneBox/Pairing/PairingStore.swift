@@ -19,6 +19,7 @@ final class PairingStore: ObservableObject {
     @Published private(set) var isPairing = false
     @Published var incomingPairLink: PairLink?
     @Published var errorMessage: String?
+    @Published var linkErrorMessage: String?
 
     private let keychain: KeychainStore
     /// The ids are not secret (they are certificate fingerprints), so they can live in defaults.
@@ -55,9 +56,10 @@ final class PairingStore: ObservableObject {
     /// Handles phonebox:// and the pairing website's HTTPS link when iOS opens it.
     func open(_ url: URL) {
         guard let link = PairLink(url: url) else {
-            errorMessage = "That is not a PhoneBox pairing link."
+            linkErrorMessage = "That is not a PhoneBox pairing link."
             return
         }
+        linkErrorMessage = nil
         errorMessage = nil
         incomingPairLink = link
     }

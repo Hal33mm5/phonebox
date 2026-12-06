@@ -36,9 +36,9 @@
     if (!bridgeAllowed(key) || allowed.indexOf(type) < 0) return;
     var message = {
       type: type,
-      dx: Number.isFinite(Number(dx)) ? Number(dx) : 0,
-      dy: Number.isFinite(Number(dy)) ? Number(dy) : 0,
-      delta: Number.isFinite(Number(delta)) ? Number(delta) : 0
+      dx: trackpadValue(dx),
+      dy: trackpadValue(dy),
+      delta: trackpadValue(delta)
     };
     var last = trackpadQueue.length ? trackpadQueue[trackpadQueue.length - 1] : null;
     if (trackpadBusy && last && last.type === type && (type === 'move' || type === 'scroll')) {
@@ -49,33 +49,42 @@
         delta: last.delta + message.delta
       };
       trackpadQueue.splice(trackpadQueue.length - 1, 1);
-      Array.prototype.push.apply(trackpadQueue, splitTrackpad(combined));
+      trackpadQueue.push(combined);
     } else {
-      Array.prototype.push.apply(trackpadQueue, splitTrackpad(message));
+      trackpadQueue.push(message);
     }
     drainTrackpad();
   }
 
-  function splitTrackpad(message) {
-    var limit = message.type === 'move' ? 500 : (message.type === 'scroll' || message.type === 'hscroll' ? 1000 : 0);
-    if (!limit) return [message];
+  // Keep a single input sample from creating unbounded deferred requests.
+  var MAX_TRACKPAD_SAMPLE_DELTA = 10000;
+  function trackpadValue(value) {
+    var number = Number(value);
+    if (!Number.isFinite(number)) return 0;
+    return Math.max(-MAX_TRACKPAD_SAMPLE_DELTA, Math.min(MAX_TRACKPAD_SAMPLE_DELTA, number));
+  }
 
-    var remaining = { type: message.type, dx: message.dx, dy: message.dy, delta: message.delta };
-    var chunks = [];
-    while (Math.abs(remaining.dx) > limit || Math.abs(remaining.dy) > limit || Math.abs(remaining.delta) > limit) {
-      var part = {
-        type: remaining.type,
-        dx: Math.max(-limit, Math.min(limit, remaining.dx)),
-        dy: Math.max(-limit, Math.min(limit, remaining.dy)),
-        delta: Math.max(-limit, Math.min(limit, remaining.delta))
-      };
-      chunks.push(part);
-      remaining.dx -= part.dx;
-      remaining.dy -= part.dy;
-      remaining.delta -= part.delta;
-    }
-    if (chunks.length && (remaining.dx !== 0 || remaining.dy !== 0 || remaining.delta !== 0)) chunks.push(remaining);
-    return chunks.length ? chunks : [message];
+  function trackpadLimit(type) {
+    return type === 'move' ? 500 : (type === 'scroll' || type === 'hscroll' ? 1000 : 0);
+  }
+
+  function nextTrackpadChunk(remaining, limit) {
+    var chunk = {
+      type: remaining.type,
+      dx: Math.max(-limit, Math.min(limit, remaining.dx)),
+      dy: Math.max(-limit, Math.min(limit, remaining.dy)),
+      delta: Math.max(-limit, Math.min(limit, remaining.delta))
+    };
+    var next = {
+      type: remaining.type,
+      dx: remaining.dx - chunk.dx,
+      dy: remaining.dy - chunk.dy,
+      delta: remaining.delta - chunk.delta
+    };
+    if (next.dx === remaining.dx) next.dx = 0;
+    if (next.dy === remaining.dy) next.dy = 0;
+    if (next.delta === remaining.delta) next.delta = 0;
+    return { chunk: chunk, remaining: next };
   }
 
   var trackpadQueue = [];
@@ -84,6 +93,14 @@
     if (trackpadBusy || !trackpadQueue.length) return;
     trackpadBusy = true;
     var message = trackpadQueue.shift();
+    var limit = trackpadLimit(message.type);
+    if (limit) {
+      var split = nextTrackpadChunk(message, limit);
+      message = split.chunk;
+      if (split.remaining.dx !== 0 || split.remaining.dy !== 0 || split.remaining.delta !== 0) {
+        trackpadQueue.unshift(split.remaining);
+      }
+    }
     window.fetch('/agent/api/trackpad', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-PhoneBox-Panel': '1' },

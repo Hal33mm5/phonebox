@@ -100,3 +100,16 @@ test('iOS trackpad bridge bounds horizontal scroll messages', async () => {
   expect(messages.reduce((sum, { dx }) => sum + dx, 0)).toBe(1400);
   expect(messages.reduce((sum, { delta }) => sum + delta, 0)).toBe(1400);
 });
+
+test('iOS trackpad bridge bounds work for pathological samples', async () => {
+  const { window, requests, replies } = panelBridge();
+  window.Android.trackpad('test-key', 'move', 1e100, -1e100, 0);
+
+  await drainReplies(replies);
+
+  const messages = payloads(requests);
+  expect(messages).toHaveLength(20);
+  expect(messages.every(({ dx, dy }) => Math.abs(dx) <= 500 && Math.abs(dy) <= 500)).toBe(true);
+  expect(messages.reduce((sum, { dx }) => sum + dx, 0)).toBe(10000);
+  expect(messages.reduce((sum, { dy }) => sum + dy, 0)).toBe(-10000);
+});

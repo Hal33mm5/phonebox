@@ -40,7 +40,7 @@ struct UnpairedView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     steps
-                    if let message = pairing.errorMessage { errorBox(message) }
+                    if let message = pairing.linkErrorMessage ?? pairing.errorMessage { errorBox(message) }
                     buttons
                     footer
                 }
@@ -151,6 +151,7 @@ struct UnpairedView: View {
             if addingAnother {
                 Button("Cancel") {
                     pairing.errorMessage = nil
+                    pairing.linkErrorMessage = nil
                     onDone()
                 }
                 .controlSize(.large)
@@ -212,9 +213,10 @@ struct UnpairedView: View {
     private func accept(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let link = PairLink(urlString: trimmed) else {
-            pairing.errorMessage = "That is not a PhoneBox pairing link. Scan the QR code shown by the computer, or paste the whole link (it starts with phonebox://pair or https://ersinkoc.github.io/phonebox/pair/)."
+            pairing.linkErrorMessage = "That is not a PhoneBox pairing link. Scan the QR code shown by the computer, or paste the whole link (it starts with phonebox://pair or https://ersinkoc.github.io/phonebox/pair/)."
             return
         }
+        pairing.linkErrorMessage = nil
         pairing.errorMessage = nil
         pastedLink = ""
         pendingLink = link
