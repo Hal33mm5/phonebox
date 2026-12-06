@@ -40,7 +40,8 @@ struct UnpairedView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     steps
-                    if let message = pairing.linkErrorMessage ?? pairing.errorMessage { errorBox(message) }
+                    if let message = pairing.errorMessage { errorBox(message) }
+                    if let message = pairing.linkErrorMessage { errorBox(message) }
                     buttons
                     footer
                 }

@@ -124,10 +124,16 @@ private struct ComputerOptionsView: View {
     var body: some View {
         CompatNavigation {
             Form {
-                if let message = pairing.errorMessage {
+                if pairing.errorMessage != nil || pairing.linkErrorMessage != nil {
                     Section {
-                        Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                        if let message = pairing.errorMessage {
+                            Label(message, systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                        }
+                        if let message = pairing.linkErrorMessage {
+                            Label(message, systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
                 Section {
