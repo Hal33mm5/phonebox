@@ -23,6 +23,7 @@ struct UnpairedView: View {
                 PairConfirmationView(
                     link: link,
                     busy: pairing.isPairing,
+                    errorMessage: pairing.errorMessage,
                     onCancel: { pendingLink = nil },
                     onConfirm: { startPairing(link) }
                 )
@@ -222,9 +223,7 @@ struct UnpairedView: View {
     private func startPairing(_ link: PairLink) {
         Task { @MainActor in
             await pairing.pair(with: link)
-            if pairing.errorMessage != nil || pairing.computer == nil {
-                pendingLink = nil
-            } else if addingAnother {
+            if pairing.errorMessage == nil && addingAnother {
                 onDone()
             }
         }

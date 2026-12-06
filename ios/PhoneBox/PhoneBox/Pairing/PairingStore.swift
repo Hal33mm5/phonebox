@@ -91,8 +91,9 @@ final class PairingStore: ObservableObject {
 
     /// The user's own choice (a tap in the list, or pairing a computer): shown now, and returned to whenever another
     /// computer had to be shown while it didn't answer.
-    func choose(_ id: String) {
+    func choose(_ id: String, from expectedActiveID: String? = nil) {
         guard computers.contains(where: { $0.id == id }) else { return }
+        if let expectedActiveID, activeID != expectedActiveID { return }
         preferredID = id
         UserDefaults.standard.set(id, forKey: Self.preferredKey)
         show(id)

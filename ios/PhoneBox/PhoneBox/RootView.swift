@@ -16,6 +16,7 @@ struct RootView: View {
             PairConfirmationView(
                 link: link,
                 busy: pairing.isPairing,
+                errorMessage: pairing.errorMessage,
                 onCancel: { pairing.clearIncomingPairLink(link) },
                 onConfirm: {
                     Task { @MainActor in
@@ -107,7 +108,7 @@ private struct PanelBody: View {
             preferred: preferred,
             usb: usb,
             onSwitch: { from, found in pairing.follow(from: from, to: found.id) },
-            onSelect: { id in pairing.choose(id) }
+            onSelect: { id in pairing.choose(id, from: computer.id) }
         )
         .onReceive(usb.$isConnected) { status.isConnected = $0 }
     }

@@ -42,13 +42,40 @@
     };
     var last = trackpadQueue.length ? trackpadQueue[trackpadQueue.length - 1] : null;
     if (trackpadBusy && last && last.type === type && (type === 'move' || type === 'scroll')) {
-      last.dx += message.dx;
-      last.dy += message.dy;
-      last.delta += message.delta;
+      var combined = {
+        type: type,
+        dx: last.dx + message.dx,
+        dy: last.dy + message.dy,
+        delta: last.delta + message.delta
+      };
+      trackpadQueue.splice(trackpadQueue.length - 1, 1);
+      Array.prototype.push.apply(trackpadQueue, splitTrackpad(combined));
     } else {
-      trackpadQueue.push(message);
+      Array.prototype.push.apply(trackpadQueue, splitTrackpad(message));
     }
     drainTrackpad();
+  }
+
+  function splitTrackpad(message) {
+    var limit = message.type === 'move' ? 500 : (message.type === 'scroll' || message.type === 'hscroll' ? 1000 : 0);
+    if (!limit) return [message];
+
+    var remaining = { type: message.type, dx: message.dx, dy: message.dy, delta: message.delta };
+    var chunks = [];
+    while (Math.abs(remaining.dx) > limit || Math.abs(remaining.dy) > limit || Math.abs(remaining.delta) > limit) {
+      var part = {
+        type: remaining.type,
+        dx: Math.max(-limit, Math.min(limit, remaining.dx)),
+        dy: Math.max(-limit, Math.min(limit, remaining.dy)),
+        delta: Math.max(-limit, Math.min(limit, remaining.delta))
+      };
+      chunks.push(part);
+      remaining.dx -= part.dx;
+      remaining.dy -= part.dy;
+      remaining.delta -= part.delta;
+    }
+    if (chunks.length && (remaining.dx !== 0 || remaining.dy !== 0 || remaining.delta !== 0)) chunks.push(remaining);
+    return chunks.length ? chunks : [message];
   }
 
   var trackpadQueue = [];
