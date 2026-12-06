@@ -188,9 +188,8 @@ for each attached USB device when the pool has room, and favors the last working
   as regex lookbehind (`(?<=`, `(?<!`, Safari 16.4), which stops `main.js` from loading at all.
 - The panel does not force landscape on iPhone; every orientation is allowed and the panel lays itself out.
 - The app is a foreground panel. iOS suspends it in the background; polling resumes when it is frontmost.
-- PhoneBox does not register the `phonebox://` URL scheme on iOS, so a pairing link opened from another app does
-  not launch it. Pair by scanning the QR code or pasting the link inside the app.
-- No app icon asset catalog is included yet (the Simulator build uses the default icon).
+- PhoneBox registers the `phonebox://` pairing URL scheme on iOS. The pairing website and apps that pass a
+`phonebox://pair?...` link can open the app and show the check-code confirmation.
 - There is no automatic update mechanism, App Store release or TestFlight build.
 - CI builds the Simulator app. A [manual test on an iPhone 16e](https://github.com/ersinkoc/phonebox/issues/604)
   confirmed pairing, panel rendering, and USB-to-Wi-Fi failover with a macOS agent.

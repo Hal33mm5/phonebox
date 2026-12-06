@@ -12,6 +12,22 @@ struct RootView: View {
                 UnpairedView()
             }
         }
+        .sheet(item: $pairing.incomingPairLink) { link in
+            PairConfirmationView(
+                link: link,
+                busy: pairing.isPairing,
+                onCancel: { pairing.clearIncomingPairLink(link) },
+                onConfirm: {
+                    Task { @MainActor in
+                        await pairing.pair(with: link)
+                        if pairing.errorMessage == nil {
+                            pairing.clearIncomingPairLink(link)
+                        }
+                    }
+                }
+            )
+            .presentationDetentsCompat()
+        }
     }
 }
 

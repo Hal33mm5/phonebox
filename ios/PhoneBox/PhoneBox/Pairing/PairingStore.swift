@@ -17,6 +17,7 @@ final class PairingStore: ObservableObject {
     @Published private(set) var activeID: String?
     @Published private(set) var preferredID: String?
     @Published private(set) var isPairing = false
+    @Published var incomingPairLink: PairLink?
     @Published var errorMessage: String?
 
     private let keychain: KeychainStore
@@ -49,6 +50,22 @@ final class PairingStore: ObservableObject {
     var pickElsewhere: PairedComputer? {
         guard let pick = computers.first(where: { $0.id == preferredID }), pick.id != computer?.id else { return nil }
         return pick
+    }
+
+    /// Handles phonebox:// and the pairing website's HTTPS link when iOS opens it.
+    func open(_ url: URL) {
+        guard let link = PairLink(url: url) else {
+            errorMessage = "That is not a PhoneBox pairing link."
+            return
+        }
+        errorMessage = nil
+        incomingPairLink = link
+    }
+
+    func clearIncomingPairLink(_ link: PairLink) {
+        if incomingPairLink?.id == link.id {
+            incomingPairLink = nil
+        }
     }
 
     func pair(with link: PairLink) async {
