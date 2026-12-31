@@ -7,6 +7,22 @@ There are no releases for this app; it is built from source. The panel is **not*
 copies `android/app/src/main/assets/www` into `PhoneBox.app/www`, so the Android app remains the single source of
 the panel, its widgets and its translations.
 
+## What is implemented
+
+- A SwiftUI shell that hosts the shared PhoneBox panel in a `WKWebView`, with the panel served from the app
+  bundle under the `phonebox://localhost/www/…` scheme.
+- Pairing over Wi-Fi or Tailscale with a QR code, a `phonebox://pair?...` link, or a pasted pairing link;
+  check-code confirmation, TLS certificate pinning and Keychain-backed storage.
+- A pinned HTTPS client for `/agent/*` requests, including multi-computer selection and failover.
+- USB cable transport through the desktop agent and usbmuxd, with nonce-authenticated pipes and automatic
+  fallback to Wi-Fi/Tailscale when the cable is unavailable.
+- Native bridges for the panel's app version, clock preference, paired-computer switching, trackpad input and
+  the iPhone battery level/charging state.
+- `PhoneBoxKit`, a small Swift package with tests for pairing links, private/Tailscale address rules, proxy
+  allowlists and the USB handshake.
+- macOS simulator builds and tests in GitHub Actions. On Linux an unsigned arm64 IPA can also be built with
+  `xtool` (see below).
+
 ## Requirements
 
 - macOS with Xcode 16 or newer (iOS 15+ simulator or device; this includes iPhone 8, whose latest iOS is 16)
@@ -16,7 +32,8 @@ the panel, its widgets and its translations.
 - For USB: the desktop agent running, with usbmuxd (Apple Mobile Device Support on Windows, libimobiledevice
   on Linux; macOS has it built in)
 
-On Linux (including Arch) you cannot build this locally; use the GitHub Actions workflow below, or a Mac.
+For an unsigned IPA on Linux, use the [`xtool`](#building-an-unsigned-ipa-with-xtool-on-linux) build below.
+The GitHub Actions workflow builds a Simulator app, and a Mac is needed for a locally signed device build.
 
 ## Build
 
@@ -50,6 +67,61 @@ device and Run. The generated `Info.plist` already carries the camera and local-
 
 The Xcode project, the generated `Support/Info.plist` and the build directory are ignored by git; `project.yml`
 is the checked-in definition.
+
+### Building an unsigned IPA with xtool on Linux
+
+[`xtool`](https://github.com/xtool-org/xtool) can compile the iOS target on Linux and package an unsigned IPA
+without a Mac. It needs:
+
+- `xtool` 2.0.0-beta.6 or newer with its darwin toolchain and an iPhoneOS SDK
+- An iPhoneOS platform/SDK and an xtool-compatible `PhoneBox.xcodeproj` for the `PhoneBox` scheme (the same
+  Swift sources, shared `www` panel assets and `project.yml` settings; `Info.plist` must include
+  `MinimumOSVersion` 15.0)
+
+From the project directory:
+
+```sh
+cd ios/PhoneBox
+xtool dev build -c release --ipa --scheme PhoneBox --disable-sandbox
+```
+
+The IPA is written to `xtool/PhoneBox.ipa`. It contains `Payload/PhoneBox.app` for `arm64` with minimum iOS
+15.0, the compiled `Assets.car`/app icons, `PanelShim.js` and the copied `www/` panel files. The build is
+ad-hoc signed inside the app bundle and is **not** signed with an Apple developer certificate, so see
+[Installing or signing the unsigned IPA](#installing-or-signing-the-unsigned-ipa).
+
+### Installing or signing the unsigned IPA
+
+The xtool IPA (or an unsigned `PhoneBox.app` packaged into an IPA) cannot be installed directly on a stock
+iPhone. Pick one of these paths:
+
+- **LiveContainer (no extra signed-app slot).** Install LiveContainer first, configure its JIT-Less mode with
+  a matching certificate (Settings → Import Certificate, then JIT-Less Mode Diagnose → Test JIT-Less Mode),
+  open the Apps tab, tap `+`, and select `PhoneBox-0.1.0-unsigned.ipa`. LiveContainer re-signs the guest app
+  and runs it without consuming one of the free Apple ID's three app slots. Pair over Wi-Fi/Tailscale once;
+  keep the app in the foreground.
+- **Free Apple ID (7-day signing).** On the device, SideInstaller (or SideStore/AltStore) can sign the IPA
+  with your Apple ID certificate and provisioning profile and install it. Free accounts allow three signed
+  apps at once and ten App IDs per week; delete an existing signed app if the third slot is full, and retry
+  later if the anisette sign-in service is temporarily unavailable. SideInstaller can also export its
+  certificate as a `.p12` for LiveContainer's JIT-Less mode.
+- **Paid Apple Developer account (1-year signing).** Register the bundle ID `net.oxog.phonebox.ios` and the
+  iPhone UDID, create an Apple Development or Ad Hoc certificate and provisioning profile, then sign on
+  Linux with `zsign` (from the AUR on Arch):
+
+  ```sh
+  zsign -k cert.p12 -p 'your-password' \
+        -m profile.mobileprovision \
+        -o PhoneBox-signed.ipa \
+        PhoneBox-0.1.0-unsigned.ipa
+  ```
+
+  Install the signed IPA with `ideviceinstaller -i PhoneBox-signed.ipa` or Apple Configurator/Xcode. App
+  Store and TestFlight builds still need a macOS Xcode archive and an App Store Connect upload.
+
+For the iOS USB cable link, the desktop agent also needs usbmuxd (on Arch: `sudo pacman -S libimobiledevice
+usbmuxd`). Pair over Wi-Fi/Tailscale first, keep the app in the foreground, connect the cable, tap **Trust**,
+and check the panel's `⋯` sheet for **USB cable: Connected**.
 
 ### Tests without Xcode
 
