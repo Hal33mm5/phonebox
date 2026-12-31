@@ -4,8 +4,10 @@
 The checked-in project.yml is the source of truth for macOS/XcodeGen. xtool
 reads project.xcproj and needs Support/Info.plist and a shared scheme that are
 normally generated in Xcode; this script writes those files with the same
-target settings and shared panel assets.
+target settings and shared panel assets. --out writes them to another folder
+for the CI check against XcodeGen.
 """
+import argparse
 import json
 import plistlib
 from pathlib import Path
@@ -14,6 +16,10 @@ PROJ = Path(__file__).resolve().parent.parent
 SRC = PROJ / "PhoneBox"
 BUNDLE_ID = "net.oxog.phonebox.ios"
 DEPLOYMENT_TARGET = "15.0"
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--out", type=Path, default=PROJ, help="directory to write the generated files into")
+OUT = parser.parse_args().out.resolve()
 
 
 def oid(n):
@@ -157,7 +163,7 @@ project = {
     ],
 }
 
-xcodeproj = PROJ / "PhoneBox.xcodeproj"
+xcodeproj = OUT / "PhoneBox.xcodeproj"
 schemes = xcodeproj / "xcshareddata" / "xcschemes"
 schemes.mkdir(parents=True, exist_ok=True)
 (xcodeproj / "project.xcproj").write_text(json.dumps(project, indent=2) + "\n")
@@ -259,9 +265,9 @@ info = {
     "NSLocalNetworkUsageDescription": "PhoneBox connects to your paired computer on the local network or Tailscale.",
     "ITSAppUsesNonExemptEncryption": False,
 }
-support = PROJ / "Support"
+support = OUT / "Support"
 support.mkdir(parents=True, exist_ok=True)
 with open(support / "Info.plist", "wb") as f:
     plistlib.dump(info, f, fmt=plistlib.FMT_XML, sort_keys=True)
 
-print(f"Generated PhoneBox.xcodeproj and Support/Info.plist from {len(swift_files)} Swift files")
+print(f"Generated {xcodeproj} and {support / 'Info.plist'} from {len(swift_files)} Swift files")
