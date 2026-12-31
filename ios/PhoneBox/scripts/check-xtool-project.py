@@ -34,6 +34,9 @@ def text(value):
 
 
 def same_setting(key, expected, actual):
+    if key == "SDKROOT":
+        # xcodebuild resolves the SDK alias to the installed SDK path.
+        return Path(text(actual)).name.lower().startswith(text(expected).lower())
     if key == "INFOPLIST_FILE":
         def resolved(path):
             path = Path(text(path))
