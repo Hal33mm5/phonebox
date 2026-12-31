@@ -438,8 +438,8 @@ public sealed class DiscordShareTests : IDisposable
             var share = monitor.ShareActAsync("app", 42);
             var toggle = await discord.Request("TOGGLE_SCREENSHARE");
             Assert.Equal(42, (int?)toggle["args"]!["pid"]);
+            await discord.State(Active); // read before the answer returns, so the 300 ms test wait does not race the pipe
             await discord.Answer(toggle);
-            await discord.State(Active);
             Assert.Null(await share);
             var view = Json(monitor.Share(true));
             Assert.Equal((true, "Space Racers"), ((bool?)view["active"], (string?)view["name"]));
@@ -587,8 +587,9 @@ public sealed class DiscordShareTests : IDisposable
             var share = monitor.ShareActAsync("app", 42);
             if (shared)
             {
-                await discord.Answer(await discord.Request("TOGGLE_SCREENSHARE"));
-                await discord.State(Active);
+                var toggle = await discord.Request("TOGGLE_SCREENSHARE");
+                await discord.State(Active); // read before the answer returns, so the 300 ms test wait does not race the pipe
+                await discord.Answer(toggle);
             }
             Assert.Equal(shared ? null : "gone", Code(await share.WaitAsync(TimeSpan.FromSeconds(2), discord.Ct)));
         });
