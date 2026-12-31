@@ -96,9 +96,10 @@ xtool dev build -c release --ipa --scheme PhoneBox --disable-sandbox
 scheme) and `Support/Info.plist` with the same Swift sources, resources, `MinimumOSVersion` 15.0 and shared
 `www` panel copy phase as `project.yml`; the checked-in `xtool.yml` names the `PhoneBox` scheme. The generator
 hard-codes the bundle ID, deployment target, version and property-list keys, so update it and `xtool.yml`
-together with `project.yml` when project settings change. The iOS workflow runs the generator with `--out` into
-a temporary folder after `xcodegen generate` and compares `Support/Info.plist` and the target build settings
-with XcodeGen's, so drift fails CI.
+together with `project.yml` when project settings change. XcodeGen runs `scripts/check-xtool-project.py` after
+`xcodegen generate`; it runs the generator with `--out` into a temporary folder and compares
+`Support/Info.plist` and the target build settings with XcodeGen's, so drift fails `xcodegen generate` locally
+and in CI.
 
 The IPA is written to `xtool/PhoneBox.ipa`. It contains `Payload/PhoneBox.app` for `arm64` with minimum iOS
 15.0, the compiled `Assets.car`/app icons, `PanelShim.js` and the copied `www/` panel files. The build is
@@ -163,7 +164,8 @@ allowlist (panel header, read-only images, methods and traversal attempts), and 
 Android panel assets or the workflow itself, and manually via **workflow_dispatch**:
 
 1. `swift test --package-path ios/PhoneBox/PhoneBoxKit`
-2. `xcodegen generate`, then checks the xtool generator's `Info.plist` and build settings against XcodeGen's
+2. `xcodegen generate`, whose post-generation check compares the xtool generator's `Info.plist` and build
+   settings against XcodeGen's
 3. builds the Simulator app and checks that `www/index.html`, `www/main.js`, a widget module and `PanelShim.js`
    are in the built app
 4. uploads `PhoneBox.app` as the `phonebox-ios-simulator` artifact

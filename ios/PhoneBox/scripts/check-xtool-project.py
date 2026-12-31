@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Check the xtool project generator against the XcodeGen project.
 
-Run after `xcodegen generate` with the directory written by
-`generate-xtool-project.py --out DIR`. Compares the generated Info.plist and
-target build settings with XcodeGen's and exits non-zero on drift.
+Runs as XcodeGen's postGenCommand after `xcodegen generate`, or with the
+directory written by `generate-xtool-project.py --out DIR`. Compares the
+generated Info.plist and target build settings with XcodeGen's and exits
+non-zero on drift.
 """
 import json
 import plistlib
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parent.parent
@@ -68,10 +70,7 @@ def xcodegen_settings(config):
     return target["buildSettings"]
 
 
-def main():
-    if len(sys.argv) != 2:
-        fail("usage: check-xtool-project.py <generated-xtool-dir>")
-    out = Path(sys.argv[1]).resolve()
+def check(out):
     generated = json.loads((out / "PhoneBox.xcodeproj" / "project.xcproj").read_text())
     settings = {**generated["build-settings"], **generated["targets"][0]["build-settings"]}
 
@@ -96,6 +95,21 @@ def main():
         fail("build settings differ from XcodeGen:\n" + "\n".join(problems))
 
     print(f"xtool project matches XcodeGen ({', '.join(CONFIGS)})")
+
+
+def main():
+    if len(sys.argv) > 2:
+        fail("usage: check-xtool-project.py [<generated-xtool-dir>]")
+    if len(sys.argv) == 2:
+        check(Path(sys.argv[1]).resolve())
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        subprocess.run(
+            [sys.executable, str(PROJ / "scripts" / "generate-xtool-project.py"), "--out", str(out)],
+            check=True,
+        )
+        check(out)
 
 
 if __name__ == "__main__":
