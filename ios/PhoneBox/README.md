@@ -86,7 +86,9 @@ xtool dev build -c release --ipa --scheme PhoneBox --disable-sandbox
 
 `scripts/generate-xtool-project.py` writes the ignored `PhoneBox.xcodeproj` (`project.xcproj` plus shared
 scheme) and `Support/Info.plist` with the same Swift sources, resources, `MinimumOSVersion` 15.0 and shared
-`www` panel copy phase as `project.yml`; the checked-in `xtool.yml` names the `PhoneBox` scheme.
+`www` panel copy phase as `project.yml`; the checked-in `xtool.yml` names the `PhoneBox` scheme. The generator
+hard-codes the bundle ID, deployment target, version and property-list keys, so update it and `xtool.yml`
+together with `project.yml` when project settings change.
 
 The IPA is written to `xtool/PhoneBox.ipa`. It contains `Payload/PhoneBox.app` for `arm64` with minimum iOS
 15.0, the compiled `Assets.car`/app icons, `PanelShim.js` and the copied `www/` panel files. The build is
@@ -115,7 +117,7 @@ iPhone. Pick one of these paths:
   `ZSIGN_PASSWORD`, which avoids the process-listing exposure below):
 
   ```sh
-  read -rs P12_PASSWORD && echo
+  IFS= read -rs P12_PASSWORD && echo
   zsign -k cert.p12 -p "$P12_PASSWORD" \
         -m profile.mobileprovision \
         -o PhoneBox-signed.ipa \
@@ -124,9 +126,9 @@ iPhone. Pick one of these paths:
   ```
 
   `zsign` still receives the password as an argument while it runs, so other local processes may briefly see
-  it; run this only on a trusted machine. Install the signed IPA with `ideviceinstaller -i PhoneBox-signed.ipa`
-  or Apple Configurator/Xcode. App Store and TestFlight builds still need a macOS Xcode archive and an App
-  Store Connect upload.
+  it; run this only on a trusted machine. Install the signed IPA with `ideviceinstaller install PhoneBox-signed.ipa`
+  (ideviceinstaller 1.2.0 or newer; older versions use `-i PhoneBox-signed.ipa`) or Apple Configurator/Xcode.
+  App Store and TestFlight builds still need a macOS Xcode archive and an App Store Connect upload.
 
 For the iOS USB cable link, the desktop agent also needs usbmuxd (on Arch: `sudo pacman -S libimobiledevice
 usbmuxd`). Pair over Wi-Fi/Tailscale first, keep the app in the foreground, connect the cable, tap **Trust**,
