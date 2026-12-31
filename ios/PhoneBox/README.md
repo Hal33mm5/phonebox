@@ -3,9 +3,9 @@
 An initial iOS companion app for PhoneBox. It pairs with the same desktop agent as the Android app and shows
 the same web panel, inside a SwiftUI shell and a `WKWebView`.
 
-There are no releases for this app; it is built from source. The panel is **not** duplicated: the Xcode build
-copies `android/app/src/main/assets/www` into `PhoneBox.app/www`, so the Android app remains the single source of
-the panel, its widgets and its translations.
+There are no releases for this app; it is built in GitHub Actions or from source. The panel is **not**
+duplicated: the Xcode build copies `android/app/src/main/assets/www` into `PhoneBox.app/www`, so the Android app
+remains the single source of the panel, its widgets and its translations.
 
 ## What is implemented
 
@@ -20,8 +20,8 @@ the panel, its widgets and its translations.
   the iPhone battery level/charging state.
 - `PhoneBoxKit`, a small Swift package with tests for pairing links, private/Tailscale address rules, proxy
   allowlists and the USB handshake.
-- macOS simulator builds and tests in GitHub Actions. On Linux an unsigned arm64 IPA can also be built with
-  `xtool` (see below).
+- GitHub Actions builds and tests the Simulator app and uploads an unsigned device IPA
+  (`phonebox-ios-device-unsigned`). On Linux an unsigned arm64 IPA can also be built with `xtool` (see below).
 
 ## Requirements
 
@@ -32,8 +32,9 @@ the panel, its widgets and its translations.
 - For USB: the desktop agent running, with usbmuxd (Apple Mobile Device Support on Windows, libimobiledevice
   on Linux; macOS has it built in)
 
-For an unsigned IPA on Linux, use the [`xtool`](#building-an-unsigned-ipa-with-xtool-on-linux) build below.
-The GitHub Actions workflow builds a Simulator app, and a Mac is needed for a locally signed device build.
+The easiest way to get an unsigned IPA is the `phonebox-ios-device-unsigned` artifact from the
+[GitHub Actions workflow](#github-actions). To build one yourself without a Mac, use the
+[`xtool`](#building-an-unsigned-ipa-with-xtool-on-linux) build below.
 
 ## Build
 
@@ -68,6 +69,13 @@ device and Run. The generated `Info.plist` already carries the camera and local-
 The Xcode project, the generated `Support/Info.plist` and the build directory are ignored by git; `project.yml`
 is the checked-in definition.
 
+### Getting the unsigned IPA from GitHub Actions
+
+The easiest way to get an IPA without a Mac is the `phonebox-ios-device-unsigned` artifact from the
+[`ios` workflow](#github-actions): open the run, download `PhoneBox-device-unsigned.ipa`, and sign it as
+described in [Installing or signing the unsigned IPA](#installing-or-signing-the-unsigned-ipa). To build it
+yourself on Linux instead, use [`xtool`](#building-an-unsigned-ipa-with-xtool-on-linux) below.
+
 ### Building an unsigned IPA with xtool on Linux
 
 [`xtool`](https://github.com/xtool-org/xtool) can compile the iOS target on Linux and package an unsigned IPA
@@ -88,7 +96,9 @@ xtool dev build -c release --ipa --scheme PhoneBox --disable-sandbox
 scheme) and `Support/Info.plist` with the same Swift sources, resources, `MinimumOSVersion` 15.0 and shared
 `www` panel copy phase as `project.yml`; the checked-in `xtool.yml` names the `PhoneBox` scheme. The generator
 hard-codes the bundle ID, deployment target, version and property-list keys, so update it and `xtool.yml`
-together with `project.yml` when project settings change.
+together with `project.yml` when project settings change. The iOS workflow runs the generator with `--out` into
+a temporary folder after `xcodegen generate` and compares `Support/Info.plist` and the target build settings
+with XcodeGen's, so drift fails CI.
 
 The IPA is written to `xtool/PhoneBox.ipa`. It contains `Payload/PhoneBox.app` for `arm64` with minimum iOS
 15.0, the compiled `Assets.car`/app icons, `PanelShim.js` and the copied `www/` panel files. The build is
@@ -97,38 +107,38 @@ ad-hoc signed inside the app bundle and is **not** signed with an Apple develope
 
 ### Installing or signing the unsigned IPA
 
-The xtool IPA (or an unsigned `PhoneBox.app` packaged into an IPA) cannot be installed directly on a stock
-iPhone. Pick one of these paths:
+The unsigned IPA from the workflow (`PhoneBox-device-unsigned.ipa`) or xtool (`xtool/PhoneBox.ipa`) will not
+install on a stock iPhone until it is signed with an Apple certificate and provisioning profile. Pick a
+signing tool and follow its own guide:
 
-- **LiveContainer (no extra signed-app slot).** Install LiveContainer first, configure its JIT-Less mode with
-  a matching certificate (Settings → Import Certificate, then JIT-Less Mode Diagnose → Test JIT-Less Mode),
-  open the Apps tab, tap `+`, and select `PhoneBox.ipa` (the file built above at `xtool/PhoneBox.ipa`).
-  LiveContainer re-signs the guest app and runs it without consuming one of the free Apple ID's three app
-  slots. Pair over Wi-Fi/Tailscale once; keep the app in the foreground.
-- **Free Apple ID (7-day signing).** On the device, SideInstaller (or SideStore/AltStore) can sign the IPA
-  with your Apple ID certificate and provisioning profile and install it. Free accounts allow three signed
-  apps at once and ten App IDs per week; delete an existing signed app if the third slot is full, and retry
-  later if the anisette sign-in service is temporarily unavailable. SideInstaller can also export its
-  certificate as a `.p12` for LiveContainer's JIT-Less mode.
-- **Paid Apple Developer account (1-year signing).** Register the bundle ID `net.oxog.phonebox.ios` and the
-  iPhone UDID, create an Apple Development or Ad Hoc certificate and provisioning profile, then sign on
-  Linux with `zsign` (from the AUR on Arch). **Do not paste your real `.p12` password into a command or
-  shell history.** Read it without echo, sign, and unset it (some newer `zsign` builds also accept
-  `ZSIGN_PASSWORD`, which avoids the process-listing exposure below):
+- **Free Apple ID (7-day signing):** [LiveContainer](https://livecontainer.github.io/docs/installation) in
+  JIT-Less mode, or [SideStore](https://docs.sidestore.io/), [AltStore](https://faq.altstore.io/) or
+  [SideInstaller](https://sideinstaller.net/).
+- **Paid [Apple Developer account](https://developer.apple.com/programs/):** register `net.oxog.phonebox.ios`
+  and your iPhone UDID, create an Apple Development or Ad Hoc certificate and provisioning profile, then sign
+  with [zsign](https://github.com/zhlynn/zsign) below or with Xcode.
 
-  ```sh
-  IFS= read -rs P12_PASSWORD && echo
-  zsign -k cert.p12 -p "$P12_PASSWORD" \
-        -m profile.mobileprovision \
-        -o PhoneBox-signed.ipa \
-        xtool/PhoneBox.ipa
-  unset P12_PASSWORD
-  ```
+LiveContainer, SideStore, AltStore, SideInstaller and zsign are third-party tools that receive your Apple ID or
+signing certificate directly; PhoneBox is not affiliated with them and has nothing to do with them.
 
-  `zsign` still receives the password as an argument while it runs, so other local processes may briefly see
-  it; run this only on a trusted machine. Install the signed IPA with `ideviceinstaller install PhoneBox-signed.ipa`
-  (ideviceinstaller 1.2.0 or newer; older versions use `-i PhoneBox-signed.ipa`) or Apple Configurator/Xcode.
-  App Store and TestFlight builds still need a macOS Xcode archive and an App Store Connect upload.
+To sign the downloaded `PhoneBox-device-unsigned.ipa` (or your `xtool/PhoneBox.ipa`) on Linux with `zsign`
+(from the AUR on Arch), **do not paste your real `.p12` password into a command or shell history**. Read it
+without echo, sign, and unset it (some newer `zsign` builds also accept `ZSIGN_PASSWORD`, which avoids the
+process-listing exposure below):
+
+```sh
+IFS= read -rs P12_PASSWORD && echo
+zsign -k cert.p12 -p "$P12_PASSWORD" \
+      -m profile.mobileprovision \
+      -o PhoneBox-signed.ipa \
+      PhoneBox-device-unsigned.ipa
+unset P12_PASSWORD
+```
+
+`zsign` still receives the password as an argument while it runs, so other local processes may briefly see it;
+run this only on a trusted machine. Install the signed IPA with `ideviceinstaller install PhoneBox-signed.ipa`
+(ideviceinstaller 1.2.0 or newer; older versions use `-i PhoneBox-signed.ipa`) or Apple Configurator/Xcode.
+App Store and TestFlight builds still need a macOS Xcode archive and an App Store Connect upload.
 
 For the iOS USB cable link, the desktop agent also needs usbmuxd (on Arch: `sudo pacman -S libimobiledevice
 usbmuxd`). Pair over Wi-Fi/Tailscale first, keep the app in the foreground, connect the cable, tap **Trust**,
@@ -153,12 +163,15 @@ allowlist (panel header, read-only images, methods and traversal attempts), and 
 Android panel assets or the workflow itself, and manually via **workflow_dispatch**:
 
 1. `swift test --package-path ios/PhoneBox/PhoneBoxKit`
-2. `xcodegen generate`
-3. `xcodebuild … -destination 'generic/platform=iOS Simulator'`
-4. checks that `www/index.html`, `www/main.js`, a widget module and `PanelShim.js` are in the built app
-5. uploads `PhoneBox.app` as the `phonebox-ios-simulator` artifact
+2. `xcodegen generate`, then checks the xtool generator's `Info.plist` and build settings against XcodeGen's
+3. builds the Simulator app and checks that `www/index.html`, `www/main.js`, a widget module and `PanelShim.js`
+   are in the built app
+4. uploads `PhoneBox.app` as the `phonebox-ios-simulator` artifact
+5. builds the Release device app, verifies its architecture is arm64 and not Simulator, and uploads
+   `PhoneBox-device-unsigned.ipa` as the `phonebox-ios-device-unsigned` artifact
 
-The simulator app is unsigned (`CODE_SIGNING_ALLOWED=NO`); it is a build check, not a distributable app.
+Both apps are unsigned (`CODE_SIGNING_ALLOWED=NO`): the simulator app is a build check, and the device IPA must
+be signed before installing (see [Installing or signing the unsigned IPA](#installing-or-signing-the-unsigned-ipa)).
 
 ## Pairing
 
@@ -279,7 +292,7 @@ for each attached USB device when the pool has room, and favors the last working
 - PhoneBox registers the `phonebox://` pairing URL scheme on iOS. The pairing website and apps that pass a
 `phonebox://pair?...` link can open the app and show the check-code confirmation.
 - There is no automatic update mechanism, App Store release or TestFlight build.
-- CI builds the Simulator app. A [manual test on an iPhone 16e](https://github.com/ersinkoc/phonebox/issues/604)
+- CI builds the Simulator app and an unsigned device IPA. A [manual test on an iPhone 16e](https://github.com/ersinkoc/phonebox/issues/604)
   confirmed pairing, panel rendering, and USB-to-Wi-Fi failover with a macOS agent.
 
 ## Layout
