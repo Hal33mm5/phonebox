@@ -1,6 +1,6 @@
-import { $, API, I18n, LOCALE, PANEL_HEADERS, ago, api, h, haptic, highContrast, icon, openOnPc, safeFetch, sizeCanvas, store, t, tick, toast, tp } from '../main.js';
+import { $, API, I18n, LOCALE, PANEL_HEADERS, ago, api, changeColor, h, haptic, icon, openOnPc, safeFetch, sparkLine, stockChart, store, t, tick, toast, tp } from '../main.js';
 import { W } from '../registry.js';
-import { cached, cachedDaily, cachedText, changeColor, dailyFresh, every, fmtNum, fresh, lines, pctSpan, sparkLine } from './helpers.js';
+import { cached, cachedDaily, cachedText, dailyFresh, every, fmtNum, fresh, lines, pctSpan } from './helpers.js';
 
 // ---------------------------------------------------------------- the internet
 W.hackernews = {
@@ -536,89 +536,9 @@ W.stocks = {
       grid.style.gap = '6px';
       grid.style.alignContent = 'stretch';
       const drawTile = (tile, q) => {
-        const [ctx, w, hh, dpr] = sizeCanvas(tile.canvas);
-        const W2 = w, H2 = hh;
-        ctx.clearRect(0, 0, W2, H2);
-        // frame: the day's open as baseline; prices scale to the data with padding
         const pts = q.points || [];
-        if (pts.length < 2) {
-          // visible reason instead of a blank tile
-          ctx.fillStyle = '#888';
-          ctx.font = '11px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(q.err ? t('w.offline') : pts.length || q.none ? t('w.ratesUnavailable') : t('w.loading'), W2 / 2, H2 / 2);
-          return;
-        }
-        const prices = pts.map((p) => p[1]);
-        const open = prices[0];
-        // prevClose is the 0% baseline; the scale must include it and the last price
-        const prev = q.prevClose > 0 ? q.prevClose : open;
-        const last = prices[prices.length - 1];
-        const lo = Math.min(...prices, prev), hi = Math.max(...prices, prev);
-        const span = (hi - lo) || Math.abs(hi) * 0.001 || 1;
-        const pad = H2 * 0.10;
-        const up = last >= prev;
-        const strong = highContrast();
-        const col = changeColor(up === greenUp);
-        // grid lines (3 horizontal)
-        ctx.strokeStyle = strong ? '#666' : 'rgba(128,128,128,0.18)';
-        ctx.lineWidth = 1;
-        for (let i = 1; i < 3; i++) {
-          const y = pad + ((H2 - pad * 2) * i) / 3;
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W2, y); ctx.stroke();
-        }
-        // 0% baseline (yesterday's close) dashed
-        const oy = pad + (H2 - pad * 2) * (1 - (prev - lo) / span);
-        ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = strong ? '#000' : 'rgba(128,128,128,0.45)';
-        ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W2, oy); ctx.stroke();
-        ctx.setLineDash([]);
-        // x mapping: by clock time on the market's full-day axis, so a
-        // half-day chart only fills the left part (like 同花顺). Codes:
-        // sh/sz = A-shares (09:15 auction .. 15:30), hk = 09:30..16:00,
-        // anything else falls back to index-based spread.
-        const t0 = String(pts[0][0] || '');
-        let total = 0, elapsed = (i) => i;
-        if (t0.length === 4 && /^\d{4}$/.test(t0)) {
-          const mins = (s) => ((+s.slice(0, 2)) * 60 + (+s.slice(2)));
-          if (/^(sh|sz)/.test(String(q.code || ''))) {
-            const start = mins('0915');               // auction included
-            total = mins('1530') - start;             // to 15:30 after-hours
-            elapsed = (i) => mins(pts[i][0]) - start;
-          } else if (/^hk/.test(String(q.code || ''))) {
-            const start = mins('0930');
-            total = mins('1600') - start;
-            elapsed = (i) => mins(pts[i][0]) - start;
-          }
-        }
-        const n = pts.length;
-        const x = (i) => (total > 0
-          ? (elapsed(i) / total) * W2
-          : (i / (n - 1)) * W2);
-        const y = (p) => pad + (H2 - pad * 2) * (1 - (p - lo) / span);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = strong ? 3 : Math.max(1.5, dpr > 1 ? 1.5 : 1);
-        ctx.beginPath();
-        pts.forEach(([t, p], i) => {
-          const px = x(i), py = y(p);
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-        // fill between the line and the 0% baseline (prevClose), gradient fading down
-        ctx.lineTo(x(n - 1), y(prev));
-        ctx.lineTo(x(0), y(prev));
-        ctx.closePath();
-        const g = ctx.createLinearGradient(0, pad, 0, H2);
-        const c = (up !== greenUp) ? '239,68,68' : '34,197,94';
-        g.addColorStop(0, `rgba(${c},0.22)`);
-        g.addColorStop(1, `rgba(${c},0.03)`);
-        ctx.fillStyle = g;
-        if (!strong) ctx.fill();
-        // last price label (top-right; the name lives in the tile header, not here)
-        ctx.fillStyle = col;
-        ctx.font = `${Math.max(10, Math.round(H2 * 0.12))}px sans-serif`;
-        ctx.textAlign = 'right';
-        ctx.fillText(String(Math.round(last * 100) / 100), W2 - 2, pad - 1);
+        const emptyText = q.err ? t('w.offline') : pts.length || q.none ? t('w.ratesUnavailable') : t('w.loading');
+        stockChart(tile.canvas, q, { greenUp, emptyText });
       };
       // the status and, where the symbols rotate, the dots: a line of its own, so nothing lies over a chart
       const bar = h('div', 'sc-bar', status);

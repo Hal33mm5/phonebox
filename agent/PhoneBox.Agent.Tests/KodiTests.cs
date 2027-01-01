@@ -101,6 +101,23 @@ public sealed class KodiTests
         Assert.DoesNotContain("notMusic", JsonSerializer.Serialize(m, JsonSerializerOptions.Web));
     }
 
+    [Theory]
+    [InlineData("video", "movie", "video")]
+    [InlineData("video", "channel", "video")]
+    [InlineData("video", "musicvideo", "music")]
+    [InlineData("audio", "channel", "music")]
+    [InlineData("audio", "unknown", "music")]
+    public async Task OnlyWhatTheVideoPlayerShowsIsAVideo(string player, string type, string kind)
+    {
+        using var f = new Fixture
+        {
+            Players = $$"""[{"playerid":1,"playertype":"internal","type":"{{player}}"}]""",
+            Item = $$"""{"label":"Name","title":"Name","type":"{{type}}"}""",
+        };
+        await f.Monitor.ReadOnce(default);
+        Assert.Equal(kind, f.Monitor.Peek()!.MediaKind);
+    }
+
     [Fact]
     public async Task PausedPicturesAndAStoppedPlayer()
     {

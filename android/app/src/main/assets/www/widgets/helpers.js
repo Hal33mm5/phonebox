@@ -1,4 +1,4 @@
-import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, highContrast, ringSvg, safeFetch, sizeCanvas, store } from '../main.js';
+import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, idle, ringSvg, safeFetch, store } from '../main.js';
 
 // ---------------------------------------------------------------- more widgets: helpers
 /**
@@ -178,32 +178,20 @@ export function cachedDaily(key, url, responseType = 'json', validate = null) {
   return inflight[key];
 }
 
-/** Calls load() now and then every intervalMs while the widget is on a visible page. */
+/** Calls load() now and then every intervalMs while the widget is on a visible page, and not while the panel is paused or hidden. */
 export function every(intervalMs, load, retryMs = 60_000) {
   let next = 0;
   return () => {
-    if (Date.now() < next) return;
+    if (idle() || Date.now() < next) return;
     next = Date.now() + intervalMs;
     // a load that returns false failed (offline, service down): try again soon, not after the whole interval
     Promise.resolve(load()).then((ok) => { if (ok === false) next = Math.min(next, Date.now() + retryMs); }, () => {});
   };
 }
 
-export function sparkLine(canvas, data, col) {
-  if (!canvas.clientWidth || !data || data.length < 2) return;
-  const [g, w, hh, dpr] = sizeCanvas(canvas);
-  g.clearRect(0, 0, w, hh);
-  const min = Math.min(...data), max = Math.max(...data), span = max - min || 1;
-  g.beginPath();
-  data.forEach((v, i) => { const x = (i / (data.length - 1)) * w, y = hh - 2 * dpr - ((v - min) / span) * (hh - 4 * dpr); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = col; g.lineWidth = (highContrast() ? 3 : 1.5) * dpr; g.lineJoin = 'round'; g.stroke();
-}
-
 // below 0.000001 toPrecision switches to an exponent ("3.944e-7"): those numbers keep their four digits, written out
 const fourDigits = (v) => { const s = v.toPrecision(4), e = s.split('e-')[1]; return e ? v.toFixed(Math.min(100, 3 + Number(e))) : s; };
 export const fmtNum = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }) : v >= 10 ? v.toFixed(2) : fourDigits(v));
-/** The green or red of a price change, as a colour a canvas takes: darker for E-ink's High contrast. */
-export const changeColor = (green) => (highContrast() ? (green ? '#006b3c' : '#c4001a') : (green ? '#22c55e' : '#ef4444'));
 export const pctSpan = (p) => { const e = h('span', 'chg ' + (p >= 0 ? 'up' : 'down'), `${p >= 0 ? '▲' : '▼'} ${Math.abs(p).toFixed(2)}%`); return e; };
 export const lines = (v, d) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : d).map((x) => String(x).trim()).filter(Boolean);
 

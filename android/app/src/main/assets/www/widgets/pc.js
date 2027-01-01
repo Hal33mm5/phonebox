@@ -1,4 +1,4 @@
-import { $, API, BROWSER, D, setText, degText, pcDeg, cpuModel, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, providerLogo, agentClock, ago, api, openOnPc, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, loadPanelPicture, ringSvg, noteFrameTouch, frameSwipe, online, wakeComputer, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText, clockNow, wallNow, wallTime } from '../main.js';
+import { $, API, BROWSER, D, setText, degText, pcDeg, cpuModel, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, providerLogo, agentClock, ago, api, openOnPc, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, loadPanelPicture, ringSvg, dualRingSvg, noteFrameTouch, frameSwipe, online, wakeComputer, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, idle, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText, clockNow, wallNow, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { batteryStep, batteryTime } from './battery-pace.js';
 import { bindCpuDetails } from './basic.js';
@@ -443,7 +443,7 @@ W.hadash = {
     // Home Assistant is asked only while the widget is on screen (not on a neighbouring page, a Smart Stack card that
     // isn't showing or with the app in the background); it catches up within a second of showing. A dashboard
     // already open stays loaded, so that going back to the page does not sign in and load it again.
-    const visible = () => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => box.isConnected && !idle() && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     const check = async () => {
       if (gone) return;
       if (!visible() || Date.now() < due) { timer = setTimeout(check, 1000); return; }
@@ -701,7 +701,7 @@ const dcShareAct = async (action, pid) => {
 const dcLive = () => h('span', 'dcf-badge', t('w.discord.live'));
 // what the agent's soundboard codes mean (PlaySoundAsync); 'refused' shows Discord's own words instead
 const DC_SOUND_ERRORS = { off: 'w.discord.soundsControl', noCall: 'w.discord.soundsJoin', unknown: 'w.discord.failed', notConnected: 'panel.connecting' };
-const dcVisible = (box, page) => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+const dcVisible = (box, page) => box.isConnected && !idle() && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
 // Tells the agent which servers' voice channels a widget shows (ids it listed), so it reads who is in them too
 // (DiscordMonitor.Watch). Called only while the widget is on screen: sent on a change and renewed every 10 s, well
 // within the 30 s the agent keeps a server, so a closed one (or a widget off screen) stops being read soon after.
@@ -2097,7 +2097,7 @@ W.discord = {
     // In a channel the widget asks every 500 ms so the speaking ring follows the voice (a local request, answered
     // from the agent's memory); otherwise every 2 s as before. Off screen (a neighbouring page, a Smart Stack card
     // that isn't showing, the app in the background) it doesn't ask at all, and catches up within 250 ms of showing.
-    const visible = () => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => box.isConnected && !idle() && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     let next = 0, asking = false, shown = false;
     const poll = () => {
       const now = visible();
@@ -3034,26 +3034,6 @@ function innerTone(colour, white) {
   const a = s * Math.min(tl, 1 - tl);
   const ch = (n) => Math.round(255 * (tl - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
   return `#${ch(0)}${ch(8)}${ch(4)}`;
-}
-
-// Concentric outer/inner rings with individual pace markers; SVG is rotated -90deg by CSS so 0 is 12 o'clock.
-function dualRingSvg(pct1, el1, col1, pct2, el2, col2) {
-  const layer = (r, pct, el, cls, style, t1, t2) => {
-    const c = 2 * Math.PI * r;
-    const off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
-    let tick = '';
-    if (el != null) {
-      const a = el * 2 * Math.PI;
-      const pt = (rad) => [50 + Math.cos(a) * rad, 50 + Math.sin(a) * rad].map((v) => v.toFixed(1));
-      const [x1, y1] = pt(t1), [x2, y2] = pt(t2);
-      const pts = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
-      tick = `<line class="pace-outline" ${pts}/><line class="pace" ${pts}/>`;
-    }
-    return `<circle class="bg ${cls}" cx="50" cy="50" r="${r}"/>` +
-      `<circle class="fg ${cls}" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" style="${style}"/>${tick}`;
-  };
-  // Each pace marker stays on its own ring's track (stroke 7: outer 39.5-46.5, inner 27.5-34.5).
-  return `<svg viewBox="0 0 100 100">${layer(43, pct1, el1, 'qr-out', `stroke:${col1}`, 39.5, 47)}${layer(31, pct2, el2, 'qr-in', `stroke:${col2}`, 27.5, 35)}</svg>`;
 }
 
 W.quotaring = {

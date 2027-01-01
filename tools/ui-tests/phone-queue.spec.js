@@ -176,3 +176,16 @@ test('a long queue scrolls to the playing track once it has layout', async ({ pa
   await expect(root.locator('.sq-item.active .sq-name')).toHaveText('Song 22');
   await expect.poll(() => root.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
+
+test('the queue is not read while the panel is idle (#1640 follow-up)', async ({ page }) => {
+  await open(page);
+  const w = widget(page);
+  await expect(w.locator('.sq-item')).toHaveCount(3);
+  await page.evaluate(() => window.onAppPause(true));
+  const before = await page.evaluate(() => window.__reads);
+  await page.clock.runFor(6000);
+  expect(await page.evaluate(() => window.__reads)).toBe(before);
+  await page.evaluate(() => window.onAppPause(false));
+  await page.clock.runFor(3000);
+  expect(await page.evaluate(() => window.__reads)).toBeGreaterThan(before);
+});

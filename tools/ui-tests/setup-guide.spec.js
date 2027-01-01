@@ -491,3 +491,84 @@ test('the guide is translated, and reads right to left in Arabic', async ({ page
   await page.setViewportSize({ width: 420, height: 900 });
   expect(await page.evaluate(() => $('setupGuide').scrollWidth - $('setupGuide').clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test('a slower earlier city search cannot overwrite a newer one (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    let call = 0;
+    let releaseFirst;
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (!String(url).includes('geocoding-api.open-meteo.com')) return real(url, init);
+      call++;
+      if (call === 1) return new Promise((resolve) => { releaseFirst = resolve; });
+      return Promise.resolve(new Response(JSON.stringify({
+        results: [{ name: 'Berlin', country: 'Germany', latitude: 52.52, longitude: 13.405, timezone: 'Europe/Berlin' }],
+      }), { headers: { 'Content-Type': 'application/json' } }));
+    };
+    const field = $('guideCity'), box = $('guideCityResults');
+    field.value = 'Lis';
+    const first = searchCity(field, box);
+    field.value = 'Berlin';
+    await searchCity(field, box);
+    releaseFirst(new Response(JSON.stringify({
+      results: [{ name: 'Lisbon', country: 'Portugal', latitude: 38.72, longitude: -9.14, timezone: 'Europe/Lisbon' }],
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    await first;
+  });
+  await expect(page.locator('#guideCityResults')).toContainText('Berlin');
+  await expect(page.locator('#guideCityResults')).not.toContainText('Lisbon');
+});
+
+test('city search results survive a guide rebuild (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => String(url).includes('geocoding-api.open-meteo.com')
+      ? Promise.resolve(new Response(JSON.stringify({
+        results: [{ name: 'Lisbon', country: 'Portugal', latitude: 38.72, longitude: -9.14, timezone: 'Europe/Lisbon' }],
+      }), { headers: { 'Content-Type': 'application/json' } }))
+      : real(url, init);
+    $('guideCity').value = 'Lisbon';
+    await searchCity($('guideCity'), $('guideCityResults'), () => renderGuide(true));
+  });
+  await expect(page.locator('#guideCityResults')).toBeVisible();
+  await expect(page.locator('#guideCityResults')).toContainText('Lisbon');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideCityResults')).toBeVisible();
+  await expect(page.locator('#guideCityResults')).toContainText('Lisbon');
+});
+
+test('guide buttons keep focus after a rebuild (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.focus('#guideWay-wifi');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideWay-wifi')).toBeFocused();
+  await page.focus('#guideLook-standard');
+  await page.evaluate(() => renderGuide(true));
+  await expect(page.locator('#guideLook-standard')).toBeFocused();
+});
+
+test('the saved look marker is kept until the next look saves (#1699 follow-up)', async ({ page }) => {
+  await open(page);
+  await page.locator('#guideLook-desk').click();
+  await expect(page.locator('#guideLook-desk')).toHaveAttribute('aria-pressed', 'true');
+  // before save: nothing written to pb-guide-look yet
+  expect(await page.evaluate(() => localStorage.getItem('pb-guide-look'))).toBeNull();
+  // after save: persisted
+  await page.locator('#save').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pb-guide-look') || 'null')?.look)).toBe('desk');
+  // pick another look and let save fail: the previously saved marker stays 'desk'
+  await page.evaluate(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => (String(url).includes('/api/settings') && init?.method === 'PUT')
+      ? (window.__failedSaves = (window.__failedSaves || 0) + 1, Promise.resolve(new Response(JSON.stringify({ error: 'nope' }), { status: 500, headers: { 'Content-Type': 'application/json' } })))
+      : real(url, init);
+  });
+  await page.locator('#guideLook-work').click();
+  await expect(page.locator('#guideLook-work')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#save').click();
+  await expect.poll(() => page.evaluate(() => window.__failedSaves)).toBe(1); // the save really was tried
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-guide-look') || 'null')?.look)).toBe('desk');
+});

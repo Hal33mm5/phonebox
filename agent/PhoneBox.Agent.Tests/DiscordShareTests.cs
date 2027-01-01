@@ -438,8 +438,8 @@ public sealed class DiscordShareTests : IDisposable
             var share = monitor.ShareActAsync("app", 42);
             var toggle = await discord.Request("TOGGLE_SCREENSHARE");
             Assert.Equal(42, (int?)toggle["args"]!["pid"]);
+            await discord.State(Active); // read before the answer returns, so the 300 ms test wait does not race the pipe
             await discord.Answer(toggle);
-            await discord.State(Active);
             Assert.Null(await share);
             var view = Json(monitor.Share(true));
             Assert.Equal((true, "Space Racers"), ((bool?)view["active"], (string?)view["name"]));
@@ -572,6 +572,24 @@ public sealed class DiscordShareTests : IDisposable
         });
     }
 
+    [Fact]
+    public async Task A_share_that_starts_after_discord_answers_is_reported_as_shared()
+    {
+        var monitor = Monitor(share: true);
+        monitor.ShareStartWait = TimeSpan.FromSeconds(5);
+        await WithShare(monitor, Idle, async discord =>
+        {
+            monitor.Share(true);
+            var share = monitor.ShareActAsync("app", 42);
+            var toggle = await discord.Request("TOGGLE_SCREENSHARE");
+            await discord.Answer(toggle);
+            var nonce = (string)toggle["nonce"]!;
+            await Until(() => !monitor._pending.ContainsKey(nonce)); // the answer has been read before Active is sent
+            await discord.State(Active);
+            Assert.Null(await share.WaitAsync(TimeSpan.FromSeconds(10), discord.Ct));
+        });
+    }
+
     [Theory]
     [InlineData("Space Racers", true)]
     [InlineData("Other", false)]   // the pid belongs to another program by now
@@ -587,8 +605,9 @@ public sealed class DiscordShareTests : IDisposable
             var share = monitor.ShareActAsync("app", 42);
             if (shared)
             {
-                await discord.Answer(await discord.Request("TOGGLE_SCREENSHARE"));
-                await discord.State(Active);
+                var toggle = await discord.Request("TOGGLE_SCREENSHARE");
+                await discord.State(Active); // read before the answer returns, so the 300 ms test wait does not race the pipe
+                await discord.Answer(toggle);
             }
             Assert.Equal(shared ? null : "gone", Code(await share.WaitAsync(TimeSpan.FromSeconds(2), discord.Ct)));
         });

@@ -621,6 +621,12 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var ok = m is { Playing: true } && (names.Length == 0 || names.Any(n => m.App.Contains(n, StringComparison.OrdinalIgnoreCase)));
                 return ok ? (true, string.IsNullOrEmpty(m!.Artist) ? m.Title : $"{m.Title} · {m.Artist}") : (false, "");
             }
+            case "video-playing":
+            {
+                var m = MediaProbe is not null ? MediaProbe() : media.Snapshot();
+                var ok = m is { Playing: true, MediaKind: "video" } && (names.Length == 0 || names.Any(n => m.App.Contains(n, StringComparison.OrdinalIgnoreCase)));
+                return (ok, ""); // Keep viewing details out of rule logs and notifications.
+            }
             // like a window's title below: what matched stays out of the detail, which goes to the phone and into the log
             case "media-title":
             {

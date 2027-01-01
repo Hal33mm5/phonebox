@@ -2782,6 +2782,7 @@ let picBusy = Promise.resolve(); // picture changes, Save and Revert run one at 
 const pagePics = new Map(); // page id -> { url, shown, refresh }: a page's own picture, for the preview and the thumbnail
 let cfgVersion = null; // version of the settings file this page loaded; a save over a newer one is refused
 let pluginData = null; // Settings › Plugins: the agent's last list, { plugins, limits } (declared here: applyLanguageUi draws it)
+let pluginListSeq = 0; // drops superseded /api/plugins answers (data or failure) and lets Rescan win (#1669)
 let pluginBusy = false; // one plugin upload or change at a time
 let spotifyOpen = false; // the Spotify connection section stays open across the re-render a save does
 let selKey = 0;
@@ -2789,7 +2790,7 @@ let selKey = 0;
 let guideInfo = null;          // the last /api/info answer
 let guidePhonesLoaded = false; // /api/phones was read at least once (an empty list before that says nothing)
 let guideLatched = false;      // the card is open; once open it stays until the reader closes it
-let guideWay = 'usb', guideAsk = false, guideBusy = false, guideMessage = {}, guideSavedPage = null, guideView = '';
+let guideWay = 'usb', guideAsk = false, guideBusy = false, guideMessage = {}, guideSavedPage = null, guideView = '', guidePendingLook = null;
 let guideResumePending = false, guideResumeGeneral = false; // a restart for Wi-Fi pairing was asked from the guide: open the pairing codes once the agent listens on Wi-Fi
 let guideResumeSince = 0;
 
@@ -4029,9 +4030,9 @@ function wireCanvasDrop(canvas) {
     canvas.dataset.dropAt = key;
     const plan = dropPlan(curPage(), palDrag, cell.x, cell.y);
     if (plan.auto) return;
-    const cols = +canvas.dataset.cols, rect = plan.view || { x: cell.x, y: cell.y, w: 1, h: 1 };
+    const cols = +canvas.dataset.cols, ok = !!plan.spot, rect = plan.view || { x: cell.x, y: cell.y, w: 1, h: 1 };
     for (let y = rect.y; y < rect.y + rect.h; y++)
-      for (let x = rect.x; x < rect.x + rect.w; x++) canvas.children[y * cols + x]?.classList.add(plan.view ? 'drop-ok' : 'drop-no');
+      for (let x = rect.x; x < rect.x + rect.w; x++) canvas.children[y * cols + x]?.classList.add(ok ? 'drop-ok' : 'drop-no');
   };
   canvas.ondragleave = (e) => { if (!canvas.contains(e.relatedTarget)) clear(); };
   canvas.ondrop = (e) => {
@@ -5691,7 +5692,7 @@ async function addBrowser() {
   const add = $('browserAdd');
   if (add.disabled) return;
   add.disabled = true;
-  const mine = ++browserAttempt;
+  let mine = ++browserAttempt;
   let r;
   try { r = await (await fetch('/api/browsers/start?viewOnly=' + ($('browserAccess').value === 'view'), { method: 'POST' })).json(); } catch (_) { toast(t('s.js.pairFailed'), true); add.disabled = false; return; }
   const cancel = () => fetch('/api/browsers/cancel?attempt=' + encodeURIComponent(r.attempt), { method: 'POST' }).catch(() => {});
@@ -5704,6 +5705,8 @@ async function addBrowser() {
     h('b', {}, t('s.browser.code')),
     h('code', { id: 'browserCode', style: { fontSize: '28px', letterSpacing: '3px', userSelect: 'all' } }, r.code),
     left);
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
+  mine = ++browserAttempt; // cleanup of a prior browser pairing increments browserAttempt: keep this one current
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.browser.add')),
     h('p', { class: 'hint', style: 'margin:0' }, t('s.browser.open')),
@@ -5804,11 +5807,13 @@ async function pluginCall(path, method = 'POST') {
 }
 
 async function loadPlugins(refresh = true) {
+  const seq = ++pluginListSeq;
   let body = null;
   try {
     const res = await fetch('/api/plugins');
     if (res.ok) body = await res.json();
   } catch (_) { }
+  if (seq !== pluginListSeq) return; // superseded by a newer load or Rescan (#1669)
   $('pluginList').setAttribute('aria-busy', 'false');
   if (!body || !Array.isArray(body.plugins)) {
     pluginData = null;
@@ -5931,6 +5936,7 @@ async function rescanPlugins() {
   $('pluginList').setAttribute('aria-busy', 'false');
   if (!body || !Array.isArray(body.plugins)) { pluginStatusLine(pluginMessage('network'), true); return; }
   adoptPluginVersion(body);
+  pluginListSeq++; // invalidate any in-flight loadPlugins() so it cannot overwrite the rescan (#1669)
   pluginData = body;
   renderPlugins();
   refreshCatalog();
@@ -5973,6 +5979,7 @@ function reviewPlugin(e, opener) {
 // the shared dialog gets a dialog role, focus on its title and the confirm button next to Cancel while a plugin dialog is
 // open, and gives all of that back when it closes; a staged upload is forgotten unless it was installed
 function pluginDialogShell(confirm, { opener, token, settled }) {
+  runModalClose(); // displaced dialog cleanup runs before replacing listeners or buttons (#1656 review note)
   const box = $('modal').querySelector('.modal-box');
   $('pluginConfirm')?.remove();
   $('modalClose').before(confirm);
@@ -8223,6 +8230,7 @@ function openFeedImportModal() {
     toast(toastMsg + limitMsg);
   };
 
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.feeds.importTitle')),
     h('p', { class: 'hint', style: 'margin:0 0 12px' }, t('s.feeds.importHint')),
@@ -8732,6 +8740,7 @@ const TRIGGERS = {
   'session-busy': { label: 'an AI session is working', match: 'any project (or: api|docs, codex)' },
   'session-ended': { labelKey: 's.r.sn.c.session-ended', matchKey: 's.r.endedMatch' },
   'media-playing': { label: 'music or video plays', match: 'any app (or: Spotify|Music)' },
+  'video-playing': { labelKey: 's.r.sn.c.video-playing', matchKey: 's.r.videoMatch' },
   'media-title': { labelKey: 's.r.sn.c.media-title', matchKey: 's.r.mediaTitleMatch' },
   'process-running': { label: 'an app is running', match: 'zoom|Teams|obs64' },
   'app-in-front': { label: 'an app is in front', match: 'Code|obs64|Safari' },
@@ -8774,6 +8783,7 @@ const pageId = (...ids) => ids.find((id) => cfg.pages.some((p) => p.id === id)) 
 const RULE_PRESETS = [
   ['✳️ Claude needs me → AI page', () => ({ name: 'Claude needs me', when: 'session-waiting', then: 'goto', page: pageId('ai', 'work'), whileActive: true })],
   ['🎵 Music plays → music page', () => ({ name: 'Music', when: 'media-playing', match: 'Spotify', then: 'goto', page: pageId('music', 'home'), whileActive: true })],
+  ['🎬 Video plays → video page', () => ({ name: 'Video', when: 'video-playing', then: 'goto', page: pageId('video', 'music', 'home'), whileActive: true })],
   ['🔴 On air while the mic is on', () => ({ name: 'On air', when: 'mic-in-use', then: 'notify', text: '{detail} is using the microphone', level: 'warn', whileActive: false })],
   ['📆 In a meeting → on air', () => ({ name: 'In a meeting', when: 'calendar-event', then: 'push', key: 'onair', pushValue: '{detail}', whileActive: true })],
   ['🔥 CPU busy → notification', () => ({ name: 'CPU busy', when: 'cpu-above', value: 90, then: 'notify', text: '{detail} for a while', level: 'warn', whileActive: false })],
@@ -11019,15 +11029,19 @@ function zoneKnown(tz) {
 
 // `choose`, when given, takes the picked place instead of the weather location (World clocks); a place without a zone the
 // panel knows is listed but cannot be picked.
+const citySearchSeq = new WeakMap();
 async function searchCity(field = $('citySearch'), box = $('cityResults'), picked = null, choose = null) {
   const q = field.value.trim();
   if (!q) return;
+  const seq = (citySearchSeq.get(box) || 0) + 1;
+  citySearchSeq.set(box, seq);
   box.hidden = false;
   box.replaceChildren(h('button', { disabled: true }, t('s.searching')));
   try {
     const lang = window.PhoneBoxI18n ? window.PhoneBoxI18n.getLang() : 'en';
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${encodeURIComponent(lang)}&format=json`);
     const j = await r.json();
+    if (citySearchSeq.get(box) !== seq) return; // superseded by a newer search (#1699 follow-up)
     const res = j.results || [];
     box.replaceChildren(...(res.length ? res.map((c) => h('button', { disabled: !!choose && !zoneKnown(c.timezone), title: choose && !zoneKnown(c.timezone) ? t('s.wc.noZone') : null, onclick: () => {
       if (choose) { choose(c); box.hidden = true; field.value = ''; return; }
@@ -11036,7 +11050,10 @@ async function searchCity(field = $('citySearch'), box = $('cityResults'), picke
       bindForm(); changed(); box.hidden = true; toast(`Location: ${c.name}`);
       picked?.();
     } }, c.name, ' ', h('small', {}, [c.admin1, c.country].filter(Boolean).join(', ')))) : [h('button', { disabled: true }, t('s.noResults'))]));
-  } catch (_) { box.replaceChildren(h('button', { disabled: true }, t('s.searchFailed'))); }
+  } catch (_) {
+    if (citySearchSeq.get(box) !== seq) return;
+    box.replaceChildren(h('button', { disabled: true }, t('s.searchFailed')));
+  }
 }
 
 // The Wi-Fi line follows the switch at once: the saved state alone said "Off" right after the switch was turned on,
@@ -11818,6 +11835,11 @@ async function doSave() {
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { toast(j.error || t('s.couldNotSave'), true); return false; }
+  // commit a picked setup-guide look marker only once its settings PUT succeeds (#1699 follow-up)
+  if (guidePendingLook) {
+    try { localStorage.setItem('pb-guide-look', JSON.stringify(guidePendingLook)); } catch (_) {}
+    guidePendingLook = null;
+  }
   picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
   try { await load({ keepView: true, submitted, submittedRows }); } // the settings were just read again: the same field stays under the pointer
   catch (_) {
@@ -12441,6 +12463,7 @@ function mdBlocks(md) {
 }
 let changelogRun = 0; // a closed dialog ignores its late answer
 async function openChangelog() {
+  runModalClose(); // displaced dialog cleanup runs before taking the new generation (#1656 review note)
   const run = ++changelogRun;
   const title = h('h3', {}, t('s.upd.changelogTitle'));
   const body = h('div', { class: 'changelog', 'aria-live': 'polite' }, h('p', { class: 'hint' }, t('s.upd.changelogLoading')));
@@ -13052,6 +13075,7 @@ function openCrop(url, look, { width, height }, use, opener) {
     } }, img);
   const zoom = h('input', { type: 'range', min: 100, max: 400, step: 1, 'aria-label': t('s.js.photoBgCropZoom'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => zoomTo(+e.target.value) });
   const out = h('output', { style: { fontVariantNumeric: 'tabular-nums' } });
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.js.photoBgCrop')),
     h('p', { class: 'hint', style: { margin: 0 } }, t('s.js.photoBgCropHint')),
@@ -13218,6 +13242,7 @@ function guideShippedLayout(pages) {
   });
 }
 function guideLookState() {
+  if (guidePendingLook && guidePendingLook.sig === guideLayoutSig(cfg?.pages || [])) return guidePendingLook;
   try {
     const v = JSON.parse(localStorage.getItem('pb-guide-look') || 'null');
     return v && typeof v.look === 'string' && typeof v.sig === 'string' ? v : null;
@@ -13310,7 +13335,7 @@ function guideApplyLook(id) {
   for (const p of rest) if (p.enabled !== false) p.enabled = false;
   cfg.pages.splice(0, cfg.pages.length, ...wanted, ...rest);
   selPage = 0; selWidget = -1;
-  try { localStorage.setItem('pb-guide-look', JSON.stringify({ look: id, sig: guideLayoutSig(cfg.pages) })); } catch (_) {}
+  guidePendingLook = { look: id, sig: guideLayoutSig(cfg.pages) }; // persisted only when save() succeeds (#1699 follow-up)
   guideMessage = { look: t(GUIDE_LOOK_KEYS[id]) };
   renderPages(); changed();
   toast(t('s.guide.lookDone', { look: t(GUIDE_LOOK_KEYS[id]) }));
@@ -13383,7 +13408,9 @@ function renderGuide(force = false) {
   if (!force && key === guideView) return;
   guideView = key;
   const info = guideInfo || {}, connected = !!info.connected, offers = guideOffersLooks();
-  const typed = $('guideCity')?.value ?? '', typing = document.activeElement?.id === 'guideCity';
+  const typed = $('guideCity')?.value ?? '';
+  const focusId = box.contains(document.activeElement) ? document.activeElement.id : '';
+  const prevResults = $('guideCityResults');
   const step = (n, done, title, ...body) => h('li', { class: 'guide-step' + (done ? ' done' : ''), id: 'guideStep' + n, 'data-done': done ? '1' : '0' },
     h('span', { class: 'guide-n', 'aria-hidden': 'true' }, done ? '\u2713' : String(n)),
     h('div', { class: 'guide-body' }, h('h4', {}, title, done ? h('span', { class: 'sr-only' }, ' (' + t('s.guide.done') + ')') : null), ...body));
@@ -13438,7 +13465,7 @@ function renderGuide(force = false) {
     miniMap(guideTemplate(l.pages[0]).widgets), h('b', {}, t(GUIDE_LOOK_KEYS[l.id])), h('small', {}, l.pages.map(shownTitle).join(' \u00b7 '))))),
     guideMessage.look ? h('p', { class: 'guide-state ok', role: 'status' }, t('s.guide.lookDone', { look: guideMessage.look })) : null,
   ] : [h('p', { class: 'hint', id: 'guideEdited' }, t('s.guide.lookEdited'))];
-  const results = h('div', { class: 'results', id: 'guideCityResults', hidden: true });
+  const results = prevResults && !prevResults.hidden ? prevResults : h('div', { class: 'results', id: 'guideCityResults', hidden: true });
   const field = h('input', { type: 'text', id: 'guideCity', placeholder: t('s.weather.searchPlaceholder'), value: typed });
   const find = () => searchCity(field, results, () => renderGuide(true));
   field.addEventListener('keydown', (e) => { if (e.key === 'Enter') find(); });
@@ -13466,7 +13493,7 @@ function renderGuide(force = false) {
           h('button', { type: 'button', class: 'btn sm', id: 'guideAddWidgets', onclick: () => { const s = $('palSearch'); s?.scrollIntoView({ block: 'center' }); s?.focus({ preventScroll: true }); } }, t('s.guide.addWidgets')),
           h('button', { type: 'button', class: 'btn sm', id: 'guideLive', onclick: () => { document.querySelector('#stageSeg [data-v="live"]')?.click(); $('stage')?.scrollIntoView({ block: 'start' }); } }, t('s.pages.livePreview'))),
         after)));
-  if (typing) $('guideCity')?.focus({ preventScroll: true });
+  if (focusId) { const back = $(focusId); if (back && !back.disabled) back.focus({ preventScroll: true }); }
 }
 
 /* ---------- the settings index ---------- */

@@ -18,6 +18,10 @@ import { showFinishCard, closeTopFinishCard } from './finish-card.js';
 import { watchOtherPcs } from './other-pcs.js';
 import { notifyVoice, stopNotifyVoice } from './notify-voice.js';
 import { activeQuotaWindow } from './quota-active-hours.js';
+import { boxOf, changeColor, chart, gameChart, highContrast, HIST, sizeCanvas, sparkLine, stockChart, whiteChartDash } from './charts.js';
+export { boxOf, changeColor, chart, gameChart, highContrast, HIST, sizeCanvas, sparkLine, stockChart, whiteChartDash };
+import { dualRingSvg, ringSvg } from './rings.js';
+export { dualRingSvg, ringSvg };
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import { closeFolder, folderGlyph, isFolder, openFolder } from './folder.js';
@@ -340,7 +344,6 @@ export let pushVersion = null;
 /** Latest data from the agent and the web; widgets read from here. */
 export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, procsApp: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
-export const HIST = 90;
 export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [], cpuclock: [], cpuclockavg: [] };
 export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
@@ -912,17 +915,6 @@ export const cssVar = (name) => {
   if (!cssVars.has(name)) cssVars.set(name, getComputedStyle(document.body).getPropertyValue(name).trim());
   return cssVars.get(name);
 };
-/** An element's inner size, kept by an observer: asking the element itself between two updates lays the page out each time. */
-const boxes = new WeakMap();
-const boxWatch = new ResizeObserver((entries) => { for (const { target } of entries) boxes.set(target, [target.clientWidth, target.clientHeight]); });
-export function boxOf(el) {
-  let box = boxes.get(el);
-  if (!box) {
-    box = [el.clientWidth, el.clientHeight];
-    if (box[0] && box[1] && el.nodeType === 1) { boxes.set(el, box); boxWatch.observe(el); } // not laid out yet: ask again next time
-  }
-  return box;
-}
 /** Sets a text only when it is another one: the same text again would still lay the page out anew. */
 export const setText = (el, text) => { const s = String(text ?? ''); if (el.textContent !== s) el.textContent = s; };
 export const color = (c) => (c && c.startsWith('--') ? cssVar(c) : c);
@@ -1109,84 +1101,6 @@ function toastChanges(line, files, total) {
   // capture, because the panel's own widgets stop their taps from reaching anything else
   document.addEventListener('pointerdown', away, true);
   toastTimer = setTimeout(fold, CHANGE_LIST_SECONDS * 1000);
-}
-
-// ---------------------------------------------------------------- charts
-export function sizeCanvas(c, [cw, ch] = [c.clientWidth, c.clientHeight]) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(cw * dpr)), hh = Math.max(1, Math.round(ch * dpr));
-  if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
-  return [c.getContext('2d'), w, hh, dpr];
-}
-
-/** E-ink's High contrast look is on (applyTheme): charts then draw a thick line and no pale fill. */
-export const highContrast = () => document.body.classList.contains('e-ink-contrast');
-
-export function whiteChartDash(index) {
-  return index ? [2 + index, 3] : [];
-}
-
-/** Draws series as area charts. series: [{ data, color, max }] */
-export function chart(canvas, series, opts = {}) {
-  const box = boxOf(canvas); // drawn with every state, between other widgets' updates
-  if (!box[0]) return;
-  const [g, w, hh, dpr] = sizeCanvas(canvas, box);
-  g.clearRect(0, 0, w, hh);
-  const white = document.body.dataset.theme === 'white', strong = highContrast();
-  if (opts.grid) {
-    g.strokeStyle = strong ? '#666' : white ? '#bcbcbc' : 'rgba(255,255,255,0.06)';
-    g.lineWidth = 1;
-    for (let i = 1; i < 4; i++) { const y = Math.round((hh * i) / 4) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-  }
-  const top = 4 * dpr, step = w / (HIST - 1);
-  const rendered = (white ? series.map((s, i) => ({ ...s, dash: whiteChartDash(i) })) : series)
-    .filter(s => s.data.length >= 2);
-  const trace = ({ data, max = 1 }) => {
-    max = max || 1;
-    const x0 = w - (data.length - 1) * step;
-    const y = v => hh - (Math.min(v, max) / max) * (hh - top);
-    g.beginPath();
-    g.moveTo(x0, y(data[0]));
-    for (let i = 1; i < data.length; i++) g.lineTo(x0 + i * step, y(data[i]));
-    return x0;
-  };
-  // Draw all shading first so a higher series cannot paint over a different series' line.
-  // On e-ink with High contrast there is none: a pale fill is dithered into grey dots.
-  if (!strong) for (const s of rendered) {
-    const x0 = trace(s);
-    g.lineTo(w, hh);
-    g.lineTo(x0, hh);
-    g.closePath();
-    const grad = g.createLinearGradient(0, 0, 0, hh);
-    grad.addColorStop(0, s.color + (white ? '18' : '55'));
-    grad.addColorStop(1, s.color + '00');
-    g.fillStyle = grad;
-    g.fill();
-  }
-  g.lineWidth = (strong ? 3 : 1.6) * dpr;
-  g.lineJoin = 'round';
-  for (const s of rendered) {
-    trace(s);
-    g.strokeStyle = s.color;
-    if (white) g.setLineDash(s.dash.map(length => length * dpr));
-    g.stroke();
-  }
-  if (white) g.setLineDash([]);
-}
-
-export function ringSvg(pct, elapsed) {
-  const r = 42, c = 2 * Math.PI * r;
-  const off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
-  let tick = '';
-  if (elapsed != null) {
-    const a = elapsed * 2 * Math.PI;
-    const p = (rad) => [50 + Math.cos(a) * rad, 50 + Math.sin(a) * rad].map((v) => v.toFixed(1));
-    const [x1, y1] = p(35), [x2, y2] = p(49);
-    const points = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
-    tick = `<line class="pace-outline" ${points}/><line class="pace" ${points}/>`;
-  }
-  return `<svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${r}"/>` +
-    `<circle class="fg" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>${tick}</svg>`;
 }
 
 // ---------------------------------------------------------------- metrics (stat, gauge, chart widgets)

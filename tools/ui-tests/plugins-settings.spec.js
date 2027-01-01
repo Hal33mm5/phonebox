@@ -661,3 +661,54 @@ test('the plugin dialog and its list can be used with the keyboard', async ({ pa
   // the dialog role is only there while a plugin dialog is open
   await expect(page.locator('.modal-box')).not.toHaveAttribute('role', 'dialog');
 });
+
+test('a superseded plugin inventory failure does not replace a newer list (#1669 follow-up)', async ({ page }) => {
+  await open(page, { plugins: [entry('off', summary())] });
+  await page.evaluate(async () => {
+    let call = 0;
+    let rejectFirst;
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (String(url) !== '/api/plugins') return real(url, init);
+      call++;
+      if (call === 1) return new Promise((_, reject) => { rejectFirst = reject; });
+      return Promise.resolve(new Response(JSON.stringify({
+        plugins: [{ id: 'fresh', enabled: false, approved: true, plugin: { id: 'fresh', name: 'Fresh plugin', version: '1.0.0', author: 'Test', description: '', reads: {}, widgets: [] } }],
+        limits: { maxPlugins: 10, maxZipBytes: 1048576 },
+      }), { headers: { 'Content-Type': 'application/json' } }));
+    };
+    const first = loadPlugins(false);
+    await loadPlugins(false);
+    rejectFirst(new Error('offline'));
+    await first;
+  });
+  await expect(page.locator('#pluginList')).toContainText('Fresh plugin');
+});
+
+test('a slower startup plugin load cannot replace a newer Rescan result (#1669 follow-up)', async ({ page }) => {
+  await open(page, { plugins: [] });
+  await page.evaluate(async () => {
+    let resolveLoad;
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      const u = String(url);
+      if (u === '/api/plugins') return new Promise((resolve) => { resolveLoad = resolve; });
+      if (u === '/api/plugins/rescan') {
+        return Promise.resolve(new Response(JSON.stringify({
+          plugins: [{ id: 'rescanned', enabled: false, approved: true, plugin: { id: 'rescanned', name: 'Rescanned plugin', version: '2.0.0', author: 'Test', description: '', reads: {}, widgets: [] } }],
+          limits: { maxPlugins: 10, maxZipBytes: 1048576 },
+        }), { headers: { 'Content-Type': 'application/json' } }));
+      }
+      return real(url, init);
+    };
+    const slow = loadPlugins(false);
+    await rescanPlugins();
+    resolveLoad(new Response(JSON.stringify({
+      plugins: [{ id: 'stale', enabled: false, approved: true, plugin: { id: 'stale', name: 'Stale plugin', version: '1.0.0', author: 'Test', description: '', reads: {}, widgets: [] } }],
+      limits: { maxPlugins: 10, maxZipBytes: 1048576 },
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    await slow;
+  });
+  await expect(page.locator('#pluginList')).toContainText('Rescanned plugin');
+  await expect(page.locator('#pluginList')).not.toContainText('Stale plugin');
+});

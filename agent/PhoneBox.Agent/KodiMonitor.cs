@@ -163,7 +163,7 @@ public sealed class KodiMonitor : BackgroundService
         var speed = Int(state, "speed") ?? 0;
         var live = Prop(state, "live") is { ValueKind: JsonValueKind.True };
         return (item, new MediaSnapshot(App, item.Title, item.Artist, item.Album, speed != 0, Millis(state, "time"), live ? 0 : Millis(state, "totaltime"), 0, false,
-            speed > 0 ? speed : 1) { SampledAt = sampledAt, ReadOnly = true, NotMusic = !item.Music });
+            speed > 0 ? speed : 1) { SampledAt = sampledAt, ReadOnly = true, NotMusic = !item.Music, MediaKind = Str(player, "type") == "video" && !item.Music ? "video" : "music" });
     }
 
     /// <summary>Two lines for any item: a song's artist and album, an episode's series and number, a film's year, a channel's name.</summary>

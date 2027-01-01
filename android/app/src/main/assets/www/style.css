@@ -5077,3 +5077,17 @@ body.controls-top #minBtn { bottom: auto; top: max(28px, calc(env(safe-area-inse
 .md blockquote { padding-inline-start: 8px; border-inline-start: 2px solid var(--line); color: var(--muted); }
 .md table { display: block; overflow-x: auto; border-collapse: collapse; margin: 0 0 6px; }
 .md th, .md td { border: 1px solid var(--line); padding: 3px 6px; text-align: start; }
+
+/* Now playing video mode (badge, 16:9 frame, ±10s skip row) */
+.m-video-pill { display: inline-flex; align-items: center; padding: 1px 6px; margin-inline-start: 4px; border-radius: 999px; background: rgba(var(--ambient), .18); color: rgb(var(--ambient)); font-size: .88em; font-weight: 700; letter-spacing: .06em; line-height: 1.35; flex: 0 0 auto; }
+.m-video-pill[hidden] { display: none; }
+/* no room next to the player's name: the badge goes below it, and a long name is cut */
+.w-media.is-video .m-app { flex-wrap: wrap; min-width: 0; }
+.w-media.is-video .m-app-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-media.is-video:not(.media-look-cover) .art-wrap.is-video-frame { aspect-ratio: 16 / 9; }
+@supports not (aspect-ratio: 1) {
+  .w-media.is-video:not(.media-look-cover) .art-wrap.is-video-frame { width: min(103.111cqh, 60.444cqw); }
+}
+/* one row in a narrow card: the wide picture would leave the title a letter or two */
+@container (max-width: 480px) { .w-media.is-video.media-look-row .art-wrap.is-video-frame { aspect-ratio: 1; } }
+.m-video-skips[hidden] { display: none; }

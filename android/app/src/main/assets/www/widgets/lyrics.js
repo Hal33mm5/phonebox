@@ -555,9 +555,9 @@ W.lyrics = {
       else if (moved) stage.setSung(n, fill, true);
       else started = !stageFill;
       if (!fill) stageFill = null; else if (started) stageFill = { ...fill, t: now, playing: !!media.playing };
-      if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, (nextAt - pos) / mediaRate(media)))); // wakes at the word, not a tick after it
+      if (media.playing && !idle()) schedule(Math.max(4, Math.min(120, (nextAt - pos) / mediaRate(media)))); // wakes at the word, not a tick after it
     };
-    const onVisible = () => { if (!document.hidden && stage && !tickTimer) schedule(0); };
+    const onVisible = () => { if (!idle() && stage && !tickTimer) schedule(0); };
     document.addEventListener('visibilitychange', onVisible);
     const followStage = (jump) => {
       if (!media || !stage) return;

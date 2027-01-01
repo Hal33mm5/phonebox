@@ -1,4 +1,4 @@
-import { LOCALE, api, curPage, degText, fmtDur, fmtHM, fmtRate, h, pages, rateStr, shortDur, t, tp } from '../main.js';
+import { LOCALE, api, curPage, degText, fmtDur, fmtHM, fmtRate, h, idle, pages, rateStr, shortDur, t, tp } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -168,7 +168,7 @@ W.isp = {
       if (list) list.scrollTop = top;
     };
     // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing: the box is not asked for those
-    const visible = () => box.isConnected && !document.hidden && !document.body.classList.contains('night')
+    const visible = () => box.isConnected && !idle() && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     let busy = false; // one read at a time, so an older answer never lands last
     const tick = every(REFRESH[show] || 3000, async () => {

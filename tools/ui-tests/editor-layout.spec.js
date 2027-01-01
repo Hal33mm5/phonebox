@@ -235,3 +235,24 @@ test('page tabs keep their scroll position across another section and a rebuild 
   await expect(boxEl).toBeVisible();
   expect(await boxEl.evaluate((el) => el.scrollTop)).toBe(scrolled);
 });
+
+test('drop highlight uses plan.spot so a full landscape page marks drop-no (#1681 follow-up)', async ({ page }) => {
+  await open(page, { height: 1500 });
+  const classes = await page.evaluate(() => {
+    const canvas = document.getElementById('canvas');
+    const savedDropPlan = dropPlan;
+    dropPlan = () => ({ view: { x: 0, y: 0, w: 2, h: 1 }, spot: null, noRoom: true });
+    try {
+      palDrag = { type: 'clock', w: 2, h: 1, minW: 2, minH: 1 };
+      const r = canvas.getBoundingClientRect();
+      const dt = new DataTransfer();
+      dt.setData('application/phonebox-widget-type', 'clock');
+      canvas.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10, dataTransfer: dt }));
+      return [canvas.querySelectorAll('.cell.drop-ok').length, canvas.querySelectorAll('.cell.drop-no').length];
+    } finally {
+      dropPlan = savedDropPlan;
+      palDrag = null;
+    }
+  });
+  expect(classes).toEqual([0, 2]);
+});

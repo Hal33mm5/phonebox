@@ -1,4 +1,4 @@
-import { API, LOCALE, PANEL_HEADERS, agentClock, ago, api, curPage, fmtDur, fmtHM, h, pages, t, clockNow, wallNow, wallTime } from '../main.js';
+import { API, LOCALE, PANEL_HEADERS, agentClock, ago, api, curPage, fmtDur, fmtHM, h, idle, pages, t, clockNow, wallNow, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -106,7 +106,7 @@ W.bambu = {
     };
 
     // the widget is on screen and the phone is awake: only then is a camera worth pulling
-    const visible = () => alive && box.isConnected && !document.hidden && !document.body.classList.contains('night')
+    const visible = () => alive && box.isConnected && !idle() && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
 
     // the answer to one request, the picture read whole: both within the deadline, as a body that stalls after an abort

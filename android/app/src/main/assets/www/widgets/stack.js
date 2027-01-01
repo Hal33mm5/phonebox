@@ -1,4 +1,4 @@
-import { boxKind, h, haptic, t, tp } from '../main.js';
+import { boxKind, h, haptic, idle, t, tp } from '../main.js';
 import { W, widgetDef, isPluginType, typeClass } from '../registry.js';
 
 // Only a Custom HTML card with its own page code, or a plugin's card, can ask for attention: one that shows a web address
@@ -390,7 +390,7 @@ W.stack = {
         if (destroyed) return;
         if (kind === 'tick' && !background) {
           const r = box.getBoundingClientRect();
-          const visible = r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && !document.hidden;
+          const visible = r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && !idle();
           const activeChildEl = children[currentIndex]?.el;
           if (!visible || paused) lastRotate = Date.now();
           else if (holding) lastRotate = Date.now(); // a card that asked for attention holds the stack

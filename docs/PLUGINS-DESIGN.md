@@ -484,8 +484,9 @@ What changed from sections 4 to 8 while building it, with the stricter reading c
   that is off. One message covers off, changed, not approved, not installed and not used by this phone.
 - **Hang and crash recovery** is the panel's marker logic in its own storage: a marker per live frame, cleared while the page
   is in the background (a panel killed there is not a hang), two unclean starts in a row pause a plugin, a third start in a row
-  with a marker set is safe mode. A run counts as clean only if the frame lived a minute. What restarts a frozen panel is
-  the client's own recovery, below.
+  with a marker set is safe mode. A run counts as clean only if the frame lived a minute. The Settings preview (`PREVIEW`) is
+  excluded from marker recovery because it shares storage with the framed panel and must not count its own frames as a hang.
+  What restarts a frozen panel is the client's own recovery, below.
 - **Platforms and a frozen panel.** A plugin that loops forever freezes the panel's own code, so the way out has to be the
   client's. **Android 10 and later**: the app sets a `WebViewRenderProcessClient` and ends a renderer the system reports as
   unresponsive; the existing `onRenderProcessGone` then rebuilds the WebView and the panel's markers count the plugin that was

@@ -1,4 +1,4 @@
-import { LOCALE, api, curPage, h, haptic, pages, t, toast, tp } from '../main.js';
+import { LOCALE, api, curPage, h, haptic, idle, pages, t, toast, tp } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -148,7 +148,7 @@ W.lights = {
       if (mine === asked) render(a); // an answer from before a newer one is not shown
     };
     // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing
-    const visible = () => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => box.isConnected && !idle() && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     const tick = every(3000, load);
     return { update: () => { if (visible()) tick(); } };
   },

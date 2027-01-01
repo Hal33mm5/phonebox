@@ -27,6 +27,18 @@ public sealed record MediaSnapshot(string App, string Title, string Artist, stri
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NotMusic { get; init; }
 
+    /// <summary>Detected playback kind: "video" or "music". Left out when unknown.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? MediaKind { get; init; }
+
+    /// <summary>OS-reported playback type hint ("video", "music", "image"). Not sent to the phone.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PlaybackTypeHint { get; init; }
+
+    /// <summary>OS-reported subtitle (episode/channel subtitle when available). Not sent to the phone.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Subtitle { get; init; }
+
     /// <summary><see cref="Album"/> is the radio station's name, shown in its place. Not sent to the phone.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AlbumIsStation { get; init; }

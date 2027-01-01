@@ -1,4 +1,4 @@
-import { api, curPage, fmtTime, h, pages, t } from '../main.js';
+import { api, curPage, fmtTime, h, idle, pages, t } from '../main.js';
 import { W } from '../registry.js';
 import { PICTURE_TIMEOUT_MS, agentPictures, every } from './helpers.js';
 import { gameInitials } from './steam-library.js';
@@ -116,7 +116,7 @@ W.jellyfin = {
     };
     const load = () => api('/jellyfin', 'GET', PICTURE_TIMEOUT_MS).then((r) => { data = r; failed = false; }, () => { failed = true; });
     // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing: the server is not asked for those
-    const visible = () => box.isConnected && !document.hidden && !document.body.classList.contains('night')
+    const visible = () => box.isConnected && !idle() && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     let busy = false; // an answer can take longer than the interval: one read at a time, so an older one never lands last
     let undrawn = false; // an answer that came after the widget left the screen is drawn, with its posters, when it is back

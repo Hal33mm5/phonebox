@@ -1,4 +1,4 @@
-import { $, API, BROWSER, D, I18n, PANEL_HEADERS, bridge, cfg, curPage, h, haptic, icon, loadConfig, pages, pushIsOn, t, toast, tp, tpv, transport } from '../main.js';
+import { $, API, BROWSER, D, I18n, PANEL_HEADERS, bridge, cfg, curPage, h, haptic, icon, idle, loadConfig, pages, pushIsOn, t, toast, tp, tpv, transport } from '../main.js';
 import { W } from '../registry.js';
 import { trackpadLink } from './trackpad-link.js';
 import { canPlayNative, canPlayVideo, nativeScreenVideo, screenVideo } from './screen-video.js';
@@ -96,8 +96,8 @@ W.camera = {
     // on its page and not under the night screen, whether or not the app is in the foreground
     const onPage = () => alive && box.isConnected && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
-    // document.hidden: the app went to the background (another app, screen off). Another camera enlarged: paused
-    const visible = () => onPage() && !document.hidden && (!enlarged || enlarged === self);
+    // idle(): the app was paused or hidden (another app, screen off). Another camera enlarged: paused
+    const visible = () => onPage() && !idle() && (!enlarged || enlarged === self);
     const say = (text) => { note.textContent = text || ''; note.hidden = !text; };
     const clear = () => {
       for (let i = 0; i < 2; i++) {
@@ -184,7 +184,8 @@ W.camera = {
       } finally {
         running = false;
         // out of sight: the agent stops the camera soon, so don't keep its last picture for when the widget comes back
-        if (!visible()) { clear(); say(t('w.camera.starting')); }
+        // (a live video keeps its place: nothing would take the note off it again)
+        if (!visible() && !videoLive) { clear(); say(t('w.camera.starting')); }
       }
     };
 

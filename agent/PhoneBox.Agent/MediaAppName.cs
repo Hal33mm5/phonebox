@@ -18,6 +18,18 @@ internal static class MediaAppName
         // Zen, built on Firefox, reports a hash of its install folder too: F0DC299D809B9700 for the default one (#2017)
         if (l.Contains("f0dc299d809b9700") || l is "zen" or "zen.exe" || l.EndsWith("\\zen.exe")) return "Zen";
         if (l.Contains("msedge")) return "Edge";
+        // Token-boundary matching keeps random browser app-ID hashes ("Vivaldi.Q7K2MPVA…") from colliding with player names.
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])video\.ui(?![a-z0-9])")) return "Movies & TV";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])mpv(?![a-z0-9])")) return "mpv";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])mpc-hc(?![a-z])")) return "MPC-HC";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])mpc-be(?![a-z])")) return "MPC-BE";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])potplayer")) return "PotPlayer";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])stremio(?![a-z0-9])")) return "Stremio";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])jellyfin")) return "Jellyfin";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])plex(?:$|[^a-z0-9]|mediaplayer|htpc|desktop)")) return "Plex";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])netflix(?![a-z0-9])")) return "Netflix";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])(?:primevideo|amazonvideo)")) return "Prime Video";
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, @"(?<![a-z0-9])disney(?:plus|\+)?(?![a-z0-9])")) return "Disney+";
         if (l.Contains("zune") || l.Contains("media")) return "Media Player";
         // only where a word starts: a browser's id ends in a random hash that can hold the letters ("Vivaldi.Q7K2VLCAE…")
         if (System.Text.RegularExpressions.Regex.IsMatch(l, "(?<![a-z0-9])vlc")) return "VLC";

@@ -1,4 +1,4 @@
-import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp } from '../main.js';
+import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, idle, pages, pcDeg, t, tp } from '../main.js';
 import { W } from '../registry.js';
 import { agentPictures, every } from './helpers.js';
 
@@ -796,7 +796,7 @@ W.truenas = {
     };
     // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing: the servers' state is kept ready
     // there, but the containers' pictures come from the internet, so they wait until the widget is on screen
-    const visible = () => box.isConnected && !document.hidden && !document.body.classList.contains('night')
+    const visible = () => box.isConnected && !idle() && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     const draw = () => {
       render();

@@ -1,4 +1,4 @@
-import { D, ago, api, degText, gpusOf, h, haptic, highContrast, r1, t } from '../main.js';
+import { D, ago, api, degText, gameChart, gpusOf, h, haptic, highContrast, r1, t } from '../main.js';
 import { W } from '../registry.js';
 import { gameInitials } from './steam-library.js';
 
@@ -97,86 +97,6 @@ function artEl(tag, cls, name, src, failed) {
 }
 
 const fpsClass = (v) => v == null ? '' : v >= 60 ? 'good' : v >= 30 ? 'mid' : 'bad';
-
-/** The 2-minute (collector) or 60-second (RTSS) FPS chart: filled area, average and max dashed. */
-function drawChart(cv, hist, avg, max, opts) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = cv.clientWidth, hgt = cv.clientHeight;
-  if (!w || !hgt) return;
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(hgt * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(hgt * dpr); }
-  const g = cv.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, hgt);
-  const fullWidth = !!(opts && opts.fullWidth);
-  const clean = Array.isArray(hist) ? hist.filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0) : [];
-  const top = Math.max(max || 0, avg || 0, ...(clean.length ? clean : [0]));
-  const ceil = fullWidth
-    ? Math.max(30, Math.ceil((top * 1.12) / 10) * 10)
-    : ([30, 60, 120, 144, 240, 360, 480, 720, 1000].find((v) => v >= top * 1.15) || Math.max(30, Math.ceil(top * 1.2)));
-  const padTop = fullWidth ? 6 : 8;
-  const padBot = fullWidth ? 4 : 4;
-  const usableH = Math.max(1, hgt - padTop - padBot);
-  const yOf = (v) => hgt - padBot - (Math.min(Math.max(0, v), ceil) / ceil) * usableH;
-  const accent = getComputedStyle(cv).getPropertyValue('--accent').trim() || '#60a5fa';
-  // --accent is rgb(...) on the panel: appending a hex alpha would be an invalid color and throw
-  const withAlpha = (a, hexSuffix, numAlpha) => {
-    if (/^#[0-9a-f]{6}$/i.test(a)) return a + hexSuffix;
-    const m = a.match(/(\d+)[^\d]+(\d+)[^\d]+(\d+)/);
-    return m ? `rgba(${m[1]},${m[2]},${m[3]},${numAlpha})` : a;
-  };
-  const strong = highContrast();
-  if (fullWidth) {
-    g.strokeStyle = strong ? '#666' : 'rgba(255,255,255,0.08)';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(0, hgt - padBot + 0.5);
-    g.lineTo(w, hgt - padBot + 0.5);
-    g.moveTo(0, yOf(ceil / 2));
-    g.lineTo(w, yOf(ceil / 2));
-    g.stroke();
-  }
-  const n = Math.max(2, clean.length);
-  const x0 = fullWidth ? 2 : w - Math.min(w, n * 3) + 8;   // collector fills from right; RTSS spans full chart width
-  const xEnd = fullWidth ? w - 2 : w - 8;
-  const spanX = Math.max(1, xEnd - x0);
-  if (clean.length) {
-    const grad = g.createLinearGradient(0, 0, 0, hgt);
-    grad.addColorStop(0, withAlpha(accent, '55', 0.33));
-    grad.addColorStop(1, withAlpha(accent, '08', 0.03));
-    g.beginPath();
-    if (clean.length === 1) {
-      const y = yOf(clean[0]);
-      g.moveTo(x0, y);
-      g.lineTo(xEnd, y);
-    } else {
-      clean.forEach((v, i) => {
-        const x = x0 + spanX * (i / (clean.length - 1));
-        i ? g.lineTo(x, yOf(v)) : g.moveTo(x, yOf(v));
-      });
-    }
-    g.strokeStyle = accent;
-    g.lineWidth = strong ? 3 : 1.6;
-    g.stroke();
-    g.lineTo(xEnd, hgt - padBot);
-    g.lineTo(x0, hgt - padBot);
-    g.closePath();
-    g.fillStyle = grad;
-    if (!strong) g.fill();
-  }
-  const dash = (v, color) => {
-    if (v == null || !clean.length) return;
-    g.beginPath();
-    g.setLineDash([4, 4]);
-    g.strokeStyle = color;
-    g.lineWidth = 1;
-    g.moveTo(0, yOf(v));
-    g.lineTo(w, yOf(v));
-    g.stroke();
-    g.setLineDash([]);
-  };
-  dash(max, '#f87171');
-  dash(avg, '#4ade80');
-}
 
 export const gamesWidgetForTest = { cleanGame, cleanLive, cleanSession, fpsClass };
 
@@ -529,7 +449,7 @@ W.games = {
       }
       root.dataset.tab = tab;
 
-      if (v.cv) requestAnimationFrame(() => drawChart(v.cv, hist, avg, max, { fullWidth: true }));
+      if (v.cv) requestAnimationFrame(() => gameChart(v.cv, hist, avg, max, { fullWidth: true }));
     };
 
     const paint = () => {
@@ -616,7 +536,7 @@ W.games = {
         if (hardwareOn) body.append(sysCol(liveData));
         root.append(body);
         const cv = body.querySelector('.gm-canvas');
-        if (cv) requestAnimationFrame(() => drawChart(cv, liveData.hist, liveData.avg, liveData.max));
+        if (cv) requestAnimationFrame(() => gameChart(cv, liveData.hist, liveData.avg, liveData.max));
       } else {
         const a = h('div', 'gm-col gm-idle');
         if (stale) a.append(h('div', 'gm-lbl gm-warn', t('w.games.stale')));

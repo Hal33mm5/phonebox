@@ -248,6 +248,10 @@ people who proposed or prototyped something are credited in the [changelog](../C
   default, so that other keys never wait ([#2795](https://github.com/ersinkoc/phonebox/issues/2795)); *Add programs* in Shortcut keys instead of a step in the guide ([#2798](https://github.com/ersinkoc/phonebox/issues/2798)).
 - **Ad blocker widget** ([#2796](https://github.com/ersinkoc/phonebox/issues/2796), offered by @sammyyakk): Pi-hole and AdGuard Home as sources of one widget, read-only first, once somebody with a
   real server tries it. Pausing later, behind its own switch. No list of blocked domains.
+- **Needle meter and the Tape Deck theme** ([#2925](https://github.com/ersinkoc/phonebox/issues/2925), offered by @kingbasco):
+  first a needle look for the Gauge widget, for every theme; then a light hi-fi theme (brushed metal, chunky keys, green LCD
+  readouts, one orange accent) in small parts, with the Cassette look that is there. *Material* is looked at after it; the
+  ideas from *Glass* go to Liquid Glass.
 - **Tiles theme** ([#2758](https://github.com/ersinkoc/phonebox/issues/2758), offered by @sammyyakk): a flat theme worked out from the accent colour, with a dark and
   a light side. Its colours, cards and light side are in ([#2779](https://github.com/ersinkoc/phonebox/pull/2779)); the keys followed ([#2786](https://github.com/ersinkoc/phonebox/pull/2786)); now a pause for feedback; its sliders are the ones of **Thick sliders**, and
   the page bar stays as it is.

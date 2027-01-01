@@ -99,6 +99,21 @@ public sealed class FrontTitleAndSiteRuleTests : IDisposable
     }
 
     [Theory]
+    [InlineData("VLC", "video", true, true)]
+    [InlineData("Chrome", "video", false, false)]
+    [InlineData("VLC", "music", true, false)]
+    [InlineData("Firefox", "video", true, false)]
+    public void VideoRuleRequiresPlayingVideoFromMatchingApp(string app, string kind, bool playing, bool holds)
+    {
+        var engine = Engine("""{"id":"v","name":"Video","when":"video-playing","match":"vlc|chrome","then":"goto","page":"video","whileActive":true}""");
+        engine.MediaProbe = () => new MediaSnapshot(app, "private-title", "private-artist", "", playing, 0, 0, 0, false) { MediaKind = kind };
+        engine.Evaluate();
+        Assert.Equal(holds, engine.Active().Contains("v"));
+        Assert.DoesNotContain("private-", System.Text.Json.JsonSerializer.Serialize(_push.Since(0)));
+        Assert.DoesNotContain(_log.All, l => l.Contains("private-"));
+    }
+
+    [Theory]
     [InlineData("Lofi beats secret", "Someone", true, true)]
     [InlineData("Other", "DAFT PUNK secret", true, true)]  // the artist counts too
     [InlineData("Lofi beats", "Someone", false, false)]    // paused

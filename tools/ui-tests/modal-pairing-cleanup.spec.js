@@ -96,3 +96,93 @@ test('a code that has run out can be replaced in the same window', async ({ page
   await page.locator('#modalClose').click();
   await expect.poll(() => page.evaluate(() => window.__cancelled)).toEqual(['1', '2']); // it was the second one that was shown
 });
+
+test('remaining shared modal openers also run the displaced dialog cleanup (#1656 review note)', async ({ page }) => {
+  await open(page);
+  const cleaned = await page.evaluate(async () => {
+    const counts = [];
+    const arm = () => {
+      let n = 0;
+      onModalClose = () => { n++; };
+      return () => n;
+    };
+    const readPlugin = arm();
+    const title = document.createElement('h3');
+    title.id = 'pluginDlgTitle';
+    title.tabIndex = -1;
+    $('modalBody').replaceChildren(title);
+    const btn = document.createElement('button');
+    pluginDialogShell(btn, { opener: null, token: null, settled: () => true });
+    counts.push(readPlugin());
+
+    const readChangelog = arm();
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => String(url).includes('/changelog')
+      ? Promise.resolve(new Response(JSON.stringify({ entries: [] }), { headers: { 'Content-Type': 'application/json' } }))
+      : String(url).startsWith('/api/browsers/start')
+        ? Promise.resolve(new Response(JSON.stringify({ enabled: true, code: 'ABCD-1234', expiresAt: Date.now() + 30000, attempt: 1, claims: 0, urls: ['https://192.0.2.1:8767/panel/'], qr: null, check: '00' }), { headers: { 'Content-Type': 'application/json' } }))
+        : real(url, init);
+    await openChangelog();
+    counts.push(readChangelog());
+
+    const readBrowser = arm();
+    await addBrowser();
+    counts.push(readBrowser());
+    closeModal();
+    return counts;
+  });
+  expect(cleaned).toEqual([1, 1, 1]);
+});
+
+test('opening changelog twice in a row keeps the second answer (#1656 review note)', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (String(url).includes('/api/update/changelog')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          from: '0.13.8', latest: '0.13.9',
+          releases: [{ version: '0.13.9', date: '2026-12-30', notes: ['Fixed modal cleanup'], url: 'https://github.com/ersinkoc/phonebox/releases' }],
+        }), { headers: { 'Content-Type': 'application/json' } }));
+      }
+      return real(url, init);
+    };
+  });
+  await page.evaluate(async () => { await openChangelog(); await openChangelog(); });
+  await expect(page.locator('#modalBody')).toContainText('0.13.9');
+  await expect(page.locator('#modalBody')).toContainText('Fixed modal cleanup');
+});
+
+test('opening Add a browser twice in a row keeps the second countdown and cancels the first (#1656 review note)', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const real = window.fetch.bind(window);
+    window.__bAttempt = 0;
+    window.__bCancelled = [];
+    window.fetch = (url, init) => {
+      const u = String(url);
+      if (u.startsWith('/api/browsers/start')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          enabled: true, code: 'CODE-' + (++window.__bAttempt), expiresAt: Date.now() + 60000,
+          attempt: window.__bAttempt, claims: 0, urls: ['https://192.0.2.1:8767/panel/'], qr: null, check: '00',
+        }), { headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (u.startsWith('/api/browsers/cancel')) {
+        window.__bCancelled.push(u.split('=')[1]);
+        return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (u === '/api/browsers') {
+        return Promise.resolve(new Response(JSON.stringify({ claims: 0, browsers: [] }), { headers: { 'Content-Type': 'application/json' } }));
+      }
+      return real(url, init);
+    };
+  });
+  await page.evaluate(async () => { await addBrowser(); await addBrowser(); });
+  await expect(page.locator('#browserCode')).toHaveText('CODE-2');
+  const left = page.locator('.pair-qr small');
+  await expect(left).toContainText(/0:\d\d/);
+  const first = await left.textContent();
+  await expect.poll(() => left.textContent(), { timeout: 4000 }).not.toBe(first);
+  expect(await page.evaluate(() => window.__bCancelled)).toEqual(['1']);
+  await page.evaluate(() => closeModal());
+});

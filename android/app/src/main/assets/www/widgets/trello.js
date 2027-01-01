@@ -1,4 +1,4 @@
-import { API, I18n, LOCALE, PANEL_HEADERS, api, h, pulseShown, t, toast, clockNow, wallNow, wallShift, wallTime } from '../main.js';
+import { API, I18n, LOCALE, PANEL_HEADERS, api, h, idle, pulseShown, t, toast, clockNow, wallNow, wallShift, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 import { createTaskLists } from './task-lists.js';
@@ -425,7 +425,7 @@ W.trello = {
       title.append(button);
     }
     let nextRead = 0, stopped = false;
-    const visible = () => !stopped && !document.hidden && pulseShown(box);
+    const visible = () => !stopped && !idle() && pulseShown(box);
     const readTasks = async (force = false) => {
       seenVersion = todo ? todoVersion : todoistVersion;
       nextRead = Infinity;

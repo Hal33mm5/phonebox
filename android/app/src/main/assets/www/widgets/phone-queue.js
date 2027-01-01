@@ -1,4 +1,4 @@
-import { h, bridge, haptic, toast, t, en, pages, curPage } from '../main.js';
+import { h, bridge, haptic, toast, t, en, pages, curPage, idle } from '../main.js';
 import { W } from '../registry.js';
 
 // ---------------------------------------------------------------- the phone's own music: its play queue (#1638)
@@ -18,7 +18,7 @@ W['phone-queue'] = {
     let scrollRaf = 0, pendingActive = null, pendingActiveEl = null;
 
     const available = () => !!(bridge && bridge.phoneQueue && bridge.phoneQueuePlay);
-    const onScreen = () => !destroyed && !document.hidden && !document.body.classList.contains('night')
+    const onScreen = () => !destroyed && !idle() && !document.body.classList.contains('night')
       && (!page || pages[curPage] === page) && !box.closest('.stack-item:not(.active)');
 
     const message = (text, ...extra) => root.replaceChildren(h('div', 'deck-empty', text, ...extra));

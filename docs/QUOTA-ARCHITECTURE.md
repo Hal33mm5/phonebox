@@ -86,7 +86,8 @@ section 1). Inside it:
 2. **Accounts**, one table: Provider | Label | Credential | Status. Each provider's own account is the first, fixed row
    (its key is the existing write-only field, or "CLI sign-in"). "Add an account" adds a row: key providers take a
    write-only key, Claude and Codex a folder. Status is the card's own `error` from `/api/quotas` (no key, refused,
-   rate limited, stale). This replaces the three key inputs, #1711's "Other accounts" block, #1712's and #1718's key
+   rate limited), or stale when the card's last reading age exceeds the configured threshold (counted regardless of
+   `error`, matching `quota-stale` in section 6). This replaces the three key inputs, #1711's "Other accounts" block, #1712's and #1718's key
    fields and #1744's profile list. Claude rows still read and write `claude.extraCredentialDirs`; the Claude Code card
    keeps a link to them. A save writes each row to its own store, so nothing is migrated.
 3. **Display** (rotation, cards at a time, live Codex quota): unchanged.
